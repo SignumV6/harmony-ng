@@ -106,6 +106,47 @@ int main(void) {
     assert(non_zero > 1000);
     printf("[+] Render produced %d active pixels\n", non_zero);
 
+    /* Logitech Original: render and hit-test identical flat row geometry.
+       Change the name only here; the loaded palette/fonts remain valid. */
+    {
+        char saved_theme[sizeof(g_theme.name)];
+        memcpy(saved_theme, g_theme.name, sizeof(saved_theme));
+        int saved_count = g_activity_count;
+        int saved_layout = g_home_layout;
+        bool saved_nav = g_physical_nav_enabled;
+        int saved_sel = g_selected_activity;
+        snprintf(g_theme.name, sizeof(g_theme.name), "logitech-original");
+        g_home_layout = HOME_LAYOUT_LIST;
+        g_physical_nav_enabled = false;
+        g_activity_count = 5;
+        g_selected_activity = 0;
+        assert(activity_page_size() == 4);
+        for (int slot = 0; slot < 4; slot++) {
+            int x, y, w, h;
+            activity_slot_rect(slot, &x, &y, &w, &h);
+            assert(x == 0 && w == FB_WIDTH && y == UI_CONTENT_Y + slot * 68);
+            assert(h == (slot == 3 ? 66 : 68));
+            assert(home_activity_at(120, y) == slot);
+            assert(home_activity_at(120, y + h - 1) == slot);
+        }
+        assert(home_activity_at(120, UI_CONTENT_Y - 1) == -1);
+        assert(home_activity_at(120, UI_CONTENT_Y + HOME_PAGE_PITCH) == -1);
+        assert(home_activity_at(FB_WIDTH, UI_CONTENT_Y) == -1);
+        g_selected_activity = 4;
+        assert(home_activity_at(120, UI_CONTENT_Y) == 4);
+        assert(home_activity_at(120, UI_CONTENT_Y + 68) == -1);
+        g_home_layout = HOME_LAYOUT_GRID;
+        assert(activity_page_size() == ACT_GRID_COLS * ACT_GRID_ROWS);
+        g_home_layout = HOME_LAYOUT_CAROUSEL;
+        assert(activity_page_size() == 1);
+        memcpy(g_theme.name, saved_theme, sizeof(saved_theme));
+        g_activity_count = saved_count;
+        g_home_layout = saved_layout;
+        g_physical_nav_enabled = saved_nav;
+        g_selected_activity = saved_sel;
+        assert(activity_page_size() == ACT_PAGE_SIZE);
+    }
+
     /* 4. Status bar: the gear opens the menu, and a tap outside it closes the menu without acting.
           The bottom keys drive the screen only without touch, which the NAV indicator shows */
     printf("[-] Testing status bar menu and NAV indicator...\n");

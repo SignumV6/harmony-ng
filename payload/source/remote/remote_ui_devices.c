@@ -73,8 +73,8 @@ void render_devices_screen(void) {
 
         int text_x = has_btn_icon ? 42 : 16;
         char fit[sizeof(label)];
-        fb_draw_text_aa(text_x, y + 9, fb_fit_text_aa(fit, sizeof(fit), label, &g_font_main, FB_WIDTH - 30 - text_x),
-                        original || is_sel ? RGB_WHITE : RGB_CYAN, &g_font_main);
+        const char *draw_label = original ? fb_fit_text_aa(fit, sizeof(fit), label, &g_font_main, FB_WIDTH - 30 - text_x) : label;
+        fb_draw_text_aa(text_x, y + 9, draw_label, original || is_sel ? RGB_WHITE : RGB_CYAN, &g_font_main);
 
         if (is_sel) {
             fb_draw_text_aa(FB_WIDTH - 24, y + 8, ">", RGB_CYAN, &g_font_title);
