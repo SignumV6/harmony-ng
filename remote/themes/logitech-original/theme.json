@@ -1,0 +1,23 @@
+{
+  "name": "Logitech Original",
+  "palette": {
+    "text": "#FFFFFF",
+    "accent": "#09B4A1",
+    "success": "#0AD0A7",
+    "danger": "#FF0000",
+    "info": "#1DC3F0",
+    "header": "#32363A",
+    "card_sel": "#062B2D",
+    "divider": "#646464",
+    "card_border": "#646464",
+    "bg": "#000000",
+    "text_muted": "#DADADA",
+    "on_accent": "#FFFFFF",
+    "card": "#101010",
+    "status_bg": "#000000",
+    "icon_well": "#101010",
+    "icon_well_sel": "#062B2D",
+    "icon_well_border": "#646464"
+  },
+  "layout": "list"
+}
