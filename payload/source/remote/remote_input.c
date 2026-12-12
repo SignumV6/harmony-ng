@@ -264,7 +264,7 @@ void handle_screen_touch_tap(int x, int y) {
         pthread_mutex_lock(&g_render_mutex); /* measures text with the theme fonts, which a theme change frees */
         header_layout(&l);
         pthread_mutex_unlock(&g_render_mutex);
-        if (x < HDR_GEAR_W) {
+        if (x < HDR_GEAR_W && !(g_current_view == VIEW_ACTIVITIES && ui_original_activity_list())) {
             ui_menu_open();
             render_screen();
         } else if (x >= l.link_x - 4 && x < l.link_x + l.link_w + 4) {
@@ -351,6 +351,18 @@ void handle_screen_touch_tap(int x, int y) {
     if (!is_tap) return;
 
     if (g_current_view == VIEW_ACTIVITIES) {
+        if (ui_original_activity_list() && y >= ORIGINAL_FOOTER_Y) {
+            if (x >= 0 && x < FB_WIDTH / 3) {
+                remote_haptic_tap();
+                open_device_browser();
+                render_screen();
+            } else if (x >= 2 * FB_WIDTH / 3 && x < FB_WIDTH) {
+                remote_haptic_tap();
+                ui_menu_open();
+                render_screen();
+            }
+            return;
+        }
         /* On the running activity's carousel card, a device row opens that device's commands */
         int dev = home_card_device_at(y);
         if (dev >= 0) {
@@ -502,6 +514,7 @@ void handle_navigation_key(int code, int value) {
                 int count = activity_list_count(), old_page = g_selected_activity / activity_page_size();
                 if (count > 0) g_selected_activity = (g_selected_activity > 0) ? g_selected_activity - 1 : count - 1;
                 if (home_layout_is_carousel()) home_scroll_slide_from(old_page, get_monotonic_ms());
+                else if (ui_original_activity_list()) list_scroll_reveal(get_monotonic_ms());
             } else if (g_current_view == VIEW_DEVICE_BROWSER) {
                 device_browser_move(-1);
                 list_scroll_reveal(get_monotonic_ms());
@@ -528,6 +541,7 @@ void handle_navigation_key(int code, int value) {
                 int count = activity_list_count(), old_page = g_selected_activity / activity_page_size();
                 if (count > 0) g_selected_activity = (g_selected_activity < count - 1) ? g_selected_activity + 1 : 0;
                 if (home_layout_is_carousel()) home_scroll_slide_from(old_page, get_monotonic_ms());
+                else if (ui_original_activity_list()) list_scroll_reveal(get_monotonic_ms());
             } else if (g_current_view == VIEW_DEVICE_BROWSER) {
                 device_browser_move(1);
                 list_scroll_reveal(get_monotonic_ms());

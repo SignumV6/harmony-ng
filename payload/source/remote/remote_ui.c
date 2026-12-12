@@ -101,12 +101,15 @@ void render_header(void) {
     }
 
     uint16_t gear_col = g_menu_open ? RGB_TEAL : RGB_WHITE;
-    if (g_menu_open) fb_fill_rect(2, 3, HDR_GEAR_W - 4, 28, RGB_CARD_SEL);
-    const char *menu_icon = original
-        ? "/opt/luadraws/appscommon/asset/footer/footermenu.png"
-        : "/opt/luadraws/appscommon/asset/footer/settings.png";
-    if (!blit_png_file(6, 6, 22, 22, menu_icon)) {
-        fb_draw_cog(17, 17, gear_col);
+    bool footer_menu = g_current_view == VIEW_ACTIVITIES && ui_original_activity_list();
+    if (!footer_menu) {
+        if (g_menu_open) fb_fill_rect(2, 3, HDR_GEAR_W - 4, 28, RGB_CARD_SEL);
+        const char *menu_icon = original
+            ? "/opt/luadraws/appscommon/asset/footer/footermenu.png"
+            : "/opt/luadraws/appscommon/asset/footer/settings.png";
+        if (!blit_png_file(6, 6, 22, 22, menu_icon)) {
+            fb_draw_cog(17, 17, gear_col);
+        }
     }
 
     header_layout_t l;
@@ -118,7 +121,7 @@ void render_header(void) {
         int right = l.link_x;
         if (l.update_x >= 0 && l.update_x < right) right = l.update_x;
         if (l.nav_x >= 0 && l.nav_x < right) right = l.nav_x;
-        int left = HDR_GEAR_W + 3;
+        int left = footer_menu ? 3 : HDR_GEAR_W + 3;
         if (right - left > 20) {
             char fit[64];
             fb_draw_text_aa(left, HDR_Y, fb_fit_text_aa(fit, sizeof(fit),

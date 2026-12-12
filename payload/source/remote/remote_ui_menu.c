@@ -52,17 +52,25 @@ static void menu_activate(int idx) {
     }
 }
 
+static void menu_origin(int n, int *x, int *y) {
+    bool footer = g_current_view == VIEW_ACTIVITIES && ui_original_activity_list();
+    *x = footer ? FB_WIDTH - MENU_W - 4 : MENU_X;
+    *y = footer ? ORIGINAL_FOOTER_Y - (n * MENU_ROW_H + 4) : MENU_Y;
+}
+
 void render_menu(void) {
     menu_item_t items[MENU_MAX];
     int n = menu_items(items);
     int h = n * MENU_ROW_H + 4;
+    int mx, my;
+    menu_origin(n, &mx, &my);
     bool original = ui_logitech_original();
-    fb_fill_rect(MENU_X, MENU_Y, MENU_W, h, original ? RGB_HEADER : RGB_CARD);
-    fb_draw_rect(MENU_X, MENU_Y, MENU_W, h, original ? RGB_DIVIDER : RGB_TEAL);
+    fb_fill_rect(mx, my, MENU_W, h, original ? RGB_HEADER : RGB_CARD);
+    fb_draw_rect(mx, my, MENU_W, h, original ? RGB_DIVIDER : RGB_TEAL);
     for (int i = 0; i < n; i++) {
-        int y = MENU_Y + 2 + i * MENU_ROW_H;
+        int y = my + 2 + i * MENU_ROW_H;
         bool sel = (i == g_menu_sel);
-        if (sel) fb_fill_rect(MENU_X + 2, y, MENU_W - 4, MENU_ROW_H, RGB_CARD_SEL);
+        if (sel) fb_fill_rect(mx + 2, y, MENU_W - 4, MENU_ROW_H, RGB_CARD_SEL);
         const char *icon = NULL, *label = "";
         switch (items[i]) {
             case MENU_HELP:
@@ -74,18 +82,18 @@ void render_menu(void) {
                 label = tr(STR_SETTINGS);
                 break;
         }
-        if (!blit_png_file(MENU_X + 8, y + 6, 22, 22, icon)) {
-            if (items[i] == MENU_SETTINGS) fb_draw_cog(MENU_X + 19, y + 17, RGB_WHITE);
-            else fb_draw_text_aa(MENU_X + 15, y + 8, "?", RGB_WHITE, &g_font_title);
+        if (!blit_png_file(mx + 8, y + 6, 22, 22, icon)) {
+            if (items[i] == MENU_SETTINGS) fb_draw_cog(mx + 19, y + 17, RGB_WHITE);
+            else fb_draw_text_aa(mx + 15, y + 8, "?", RGB_WHITE, &g_font_title);
         }
         if (original) {
             char fit[64];
-            fb_draw_text_aa(MENU_X + 38, y + 9,
+            fb_draw_text_aa(mx + 38, y + 9,
                             fb_fit_text_aa(fit, sizeof(fit), label, &g_font_main, MENU_W - 44),
                             RGB_WHITE, &g_font_main);
-            if (i + 1 < n) fb_fill_rect(MENU_X + 2, y + MENU_ROW_H - 1, MENU_W - 4, 1, RGB_DIVIDER);
+            if (i + 1 < n) fb_fill_rect(mx + 2, y + MENU_ROW_H - 1, MENU_W - 4, 1, RGB_DIVIDER);
         } else {
-            fb_draw_text_aa(MENU_X + 38, y + 9, label, sel ? RGB_WHITE : RGB_TEXT_MUTED, &g_font_main);
+            fb_draw_text_aa(mx + 38, y + 9, label, sel ? RGB_WHITE : RGB_TEXT_MUTED, &g_font_main);
         }
     }
 }
@@ -118,8 +126,10 @@ bool ui_menu_handle_key(int code) {
 void ui_menu_handle_tap(int x, int y) {
     menu_item_t items[MENU_MAX];
     int n = menu_items(items);
-    int row = (y - MENU_Y - 2) / MENU_ROW_H;
-    if (x >= MENU_X && x < MENU_X + MENU_W && y >= MENU_Y + 2 && row < n) {
+    int mx, my;
+    menu_origin(n, &mx, &my);
+    int row = (y - my - 2) / MENU_ROW_H;
+    if (x >= mx && x < mx + MENU_W && y >= my + 2 && row < n) {
         menu_activate(row);
     } else {
         ui_menu_close();

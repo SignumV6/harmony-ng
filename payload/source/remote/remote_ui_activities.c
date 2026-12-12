@@ -140,15 +140,12 @@ bool ui_logitech_original(void) {
     return strcmp(g_theme.name, "logitech-original") == 0;
 }
 
-#define ORIGINAL_ROW_H 68
-#define ORIGINAL_PAGE_SIZE 4
-
-static bool original_activity_list(void) {
+bool ui_original_activity_list(void) {
     return ui_logitech_original() && !home_layout_is_grid() && !home_layout_is_carousel();
 }
 
 int activity_page_size(void) {
-    if (original_activity_list()) return ORIGINAL_PAGE_SIZE;
+    if (ui_original_activity_list()) return (ORIGINAL_FOOTER_Y - UI_CONTENT_Y) / ORIGINAL_ROW_H;
     return home_layout_is_carousel() ? 1 : home_layout_is_grid() ? ACT_GRID_COLS * ACT_GRID_ROWS : ACT_PAGE_SIZE;
 }
 
@@ -172,13 +169,11 @@ void activity_slot_rect(int slot, int *x, int *y, int *w, int *h) {
         *h = ACT_TILE_H;
         *x = 6 + (slot % ACT_GRID_COLS) * (*w + ACT_CARD_GAP);
         *y = UI_CONTENT_Y + (slot / ACT_GRID_COLS) * (ACT_TILE_H + ACT_CARD_GAP);
-    } else if (original_activity_list()) {
+    } else if (ui_original_activity_list()) {
         *x = 0;
         *w = FB_WIDTH;
         *y = UI_CONTENT_Y + slot * ORIGINAL_ROW_H;
-        /* The shared viewport is 270 px, two fewer than four 68 px rows. */
-        *h = HOME_PAGE_PITCH - slot * ORIGINAL_ROW_H;
-        if (*h > ORIGINAL_ROW_H) *h = ORIGINAL_ROW_H;
+        *h = ORIGINAL_ROW_H;
     } else {
         *x = 6;
         *w = FB_WIDTH - 12;
@@ -188,13 +183,14 @@ void activity_slot_rect(int slot, int *x, int *y, int *w, int *h) {
 }
 
 int home_activity_at(int x, int y) {
-    if (original_activity_list() && (x < 0 || x >= FB_WIDTH || y < UI_CONTENT_Y || y >= UI_CONTENT_Y + HOME_PAGE_PITCH)) return -1;
+    if (ui_original_activity_list())
+        return (x < 0 || x >= FB_WIDTH) ? -1 : list_row_at(y);
     int page_size = activity_page_size();
     int page_start = (g_selected_activity / page_size) * page_size;
     for (int i = 0; i < page_size && (page_start + i) < activity_list_count(); i++) {
         int cx, cy, cw, ch;
         activity_slot_rect(i, &cx, &cy, &cw, &ch);
-        int gap = original_activity_list() ? 0 : ACT_CARD_GAP;
+        int gap = ACT_CARD_GAP;
         if (y >= cy && y < cy + ch + gap && (!home_layout_is_grid() || (x >= cx && x < cx + cw + gap))) {
             return page_start + i;
         }
@@ -281,10 +277,6 @@ static void render_activity_page(int page_start, int y_off) {
         bool is_active = (strcmp(g_activities[idx].id, g_active_activity_id) == 0);
 
         bool is_confirm_pending = (g_confirm_pending_idx == idx);
-        if (original_activity_list()) {
-            render_original_activity_row(idx, y, card_h, is_sel, is_active, is_confirm_pending);
-            continue;
-        }
         uint16_t bg = is_confirm_pending ? g_theme.pal.warning_bg : (is_sel ? RGB_CARD_SEL : RGB_CARD);
         uint16_t border = is_confirm_pending ? RGB_YELLOW : (is_sel ? RGB_TEAL : g_theme.pal.outline);
         uint16_t mark = is_confirm_pending ? RGB_YELLOW : (is_active ? RGB_GREEN : (is_sel ? RGB_TEAL : 0));
@@ -357,6 +349,35 @@ static void render_page_dots(int page, int pages) {
     }
 }
 
+void render_original_home_footer(void) {
+    /* Only show actions implemented by Harmony-NG. The stock gesture button
+       is deliberately absent until gesture mappings are supported. */
+    if (!blit_png_file(0, ORIGINAL_FOOTER_Y, FB_WIDTH, 45,
+                        "/opt/luadraws/appscommon/asset/footer/toolbarBG.png"))
+        fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, 45, RGB_HEADER);
+    fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, 1, RGB_DIVIDER);
+    if (!blit_png_file(27, ORIGINAL_FOOTER_Y + 8, 26, 26,
+                        "/opt/luadraws/appscommon/asset/footer/flip.png"))
+        fb_draw_text_aa(8, ORIGINAL_FOOTER_Y + 12, tr(STR_TAB_DEV), RGB_WHITE, &g_font_main);
+    if (!blit_png_file(FB_WIDTH - 53, ORIGINAL_FOOTER_Y + 10, 26, 24,
+                        "/opt/luadraws/appscommon/asset/footer/menu.png"))
+        fb_draw_cog(FB_WIDTH - 40, ORIGINAL_FOOTER_Y + 22, RGB_WHITE);
+}
+
+static void render_original_activity_list(void) {
+    int scroll = list_scroll_offset();
+    int total = activity_list_count();
+    int first = scroll > 0 ? scroll / ORIGINAL_ROW_H : 0;
+    fb_clip_rows(UI_CONTENT_Y, ORIGINAL_FOOTER_Y);
+    for (int idx = first; idx < total; ++idx) {
+        int y = UI_CONTENT_Y + idx * ORIGINAL_ROW_H - scroll;
+        if (y >= ORIGINAL_FOOTER_Y) break;
+        render_original_activity_row(idx, y, ORIGINAL_ROW_H, idx == g_selected_activity,
+            strcmp(g_activities[idx].id, g_active_activity_id) == 0, g_confirm_pending_idx == idx);
+    }
+    fb_clip_reset();
+}
+
 void render_activities_screen(void) {
     int page_size = activity_page_size();
     int total = activity_list_count();
@@ -364,6 +385,13 @@ void render_activities_screen(void) {
     if (total <= 0) {
         fb_draw_text_aa(8, UI_CONTENT_Y + 20, tr(STR_NO_ACTIVITIES), RGB_WHITE, &g_font_title);
         fb_draw_text_aa(8, UI_CONTENT_Y + 45, tr(STR_SYNCING_WITH_HUB), RGB_CYAN, &g_font_main);
+        if (ui_original_activity_list()) render_original_home_footer();
+        return;
+    }
+
+    if (ui_original_activity_list()) {
+        render_original_activity_list();
+        render_original_home_footer();
         return;
     }
 

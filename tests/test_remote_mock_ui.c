@@ -120,21 +120,34 @@ int main(void) {
         g_physical_nav_enabled = false;
         g_activity_count = 5;
         g_selected_activity = 0;
-        assert(activity_page_size() == 4);
-        for (int slot = 0; slot < 4; slot++) {
+        assert(activity_page_size() == 3);
+        list_scroll_to(0);
+        for (int slot = 0; slot < 3; slot++) {
             int x, y, w, h;
             activity_slot_rect(slot, &x, &y, &w, &h);
             assert(x == 0 && w == FB_WIDTH && y == UI_CONTENT_Y + slot * 68);
-            assert(h == (slot == 3 ? 66 : 68));
+            assert(h == 68);
             assert(home_activity_at(120, y) == slot);
             assert(home_activity_at(120, y + h - 1) == slot);
         }
         assert(home_activity_at(120, UI_CONTENT_Y - 1) == -1);
-        assert(home_activity_at(120, UI_CONTENT_Y + HOME_PAGE_PITCH) == -1);
+        assert(home_activity_at(120, ORIGINAL_FOOTER_Y - 1) == 3);
+        assert(home_activity_at(120, ORIGINAL_FOOTER_Y) == -1);
         assert(home_activity_at(FB_WIDTH, UI_CONTENT_Y) == -1);
-        g_selected_activity = 4;
-        assert(home_activity_at(120, UI_CONTENT_Y) == 4);
-        assert(home_activity_at(120, UI_CONTENT_Y + 68) == -1);
+        list_scroll_to(68);
+        assert(home_activity_at(120, UI_CONTENT_Y) == 1);
+        assert(home_activity_at(120, ORIGINAL_FOOTER_Y - 1) == 4);
+        list_scroll_to(10000);
+        assert(home_activity_at(120, ORIGINAL_FOOTER_Y - 1) == 4);
+        tap(200, ORIGINAL_FOOTER_Y + 10);
+        assert(g_menu_open);
+        ui_menu_close();
+        tap(120, ORIGINAL_FOOTER_Y + 10);
+        assert(!g_menu_open && !g_is_switching_activity);
+        tap(30, ORIGINAL_FOOTER_Y + 10);
+        assert(g_current_view == VIEW_DEVICE_BROWSER);
+        g_current_view = VIEW_ACTIVITIES;
+        list_scroll_to(0);
         g_home_layout = HOME_LAYOUT_GRID;
         assert(activity_page_size() == ACT_GRID_COLS * ACT_GRID_ROWS);
         g_home_layout = HOME_LAYOUT_CAROUSEL;

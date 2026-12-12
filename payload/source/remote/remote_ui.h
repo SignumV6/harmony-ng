@@ -55,6 +55,10 @@ const char *home_layout_name(void);
 /* Shows the running activity's page in the carousel */
 void home_select_running(void);
 bool ui_logitech_original(void);
+bool ui_original_activity_list(void);
+#define ORIGINAL_ROW_H 68
+#define ORIGINAL_FOOTER_Y (FB_HEIGHT - 45)
+void render_original_home_footer(void);
 int activity_page_size(void);
 void activity_slot_rect(int slot, int *x, int *y, int *w, int *h);
 /* The activity on the current home page under (x, y), or -1 */

@@ -1,4 +1,4 @@
-# Logitech Original theme (0.0.4-dev)
+# Logitech Original theme (0.0.5-dev)
 
 Experimental appearance-only starting point for Harmony-NG v3.1.2, targeting the Harmony Ultimate (skin 100). This is not a reproduction of the stock UI yet. The palette uses approximations of the original look; activity geometry and flat device/command row styling now approximate the stock layout; navigation, fonts and gestures are not changed. The theme inherits Classic assets and fonts if available.
 
@@ -45,3 +45,7 @@ python3 tools/remote_render/local_original_fonts.py --font /path/to/MuseoSansCyr
 ```
 
 Run the font tool after rebuilding the theme package (the theme builder recreates that directory). The files are for local preview and eventual local deployment only. Larger fonts may require further layout adjustments; hardware testing is still outstanding.
+
+## 0.0.5-dev
+
+The original list home now uses the existing inertial list scroller with a separate 68 px row pitch and a 45 px footer. Partial rows remain visible above the footer. The left footer button opens the device browser, the right opens the existing menu above the footer. Touch and physical navigation share the same scroll geometry. The center is intentionally empty until gesture mappings exist. Other home layouts retain their original Harmony-NG pagination. Regression assertions were updated for the partial row, scroll boundaries and footer taps. Full build/hardware tests remain outstanding.
