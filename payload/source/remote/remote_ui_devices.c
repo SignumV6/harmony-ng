@@ -54,8 +54,14 @@ void render_devices_screen(void) {
         uint16_t icon_id = 0;
         get_active_dev_cmd_item(idx, label, sizeof(label), &bidx, &atype, icon_key, sizeof(icon_key), &icon_id);
 
-        fb_fill_rect(8, y, FB_WIDTH - 16, card_h, bg);
-        fb_draw_rect(8, y, FB_WIDTH - 16, card_h, border);
+        bool original = ui_logitech_original();
+        if (original) {
+            if (is_sel && g_physical_nav_enabled) fb_fill_rect(0, y, FB_WIDTH, card_h, bg);
+            fb_fill_rect(0, y + card_h - 1, FB_WIDTH, 1, RGB_DIVIDER);
+        } else {
+            fb_fill_rect(8, y, FB_WIDTH - 16, card_h, bg);
+            fb_draw_rect(8, y, FB_WIDTH - 16, card_h, border);
+        }
 
         char btn_icon_path[128] = {0};
         /* the icon the Hub sent (RF_MSG_BUTTON_ICON), else one guessed from the key or label */
@@ -66,7 +72,9 @@ void render_devices_screen(void) {
         }
 
         int text_x = has_btn_icon ? 42 : 16;
-        fb_draw_text_aa(text_x, y + 9, label, is_sel ? RGB_WHITE : RGB_CYAN, &g_font_main);
+        char fit[sizeof(label)];
+        fb_draw_text_aa(text_x, y + 9, fb_fit_text_aa(fit, sizeof(fit), label, &g_font_main, FB_WIDTH - 30 - text_x),
+                        original || is_sel ? RGB_WHITE : RGB_CYAN, &g_font_main);
 
         if (is_sel) {
             fb_draw_text_aa(FB_WIDTH - 24, y + 8, ">", RGB_CYAN, &g_font_title);
@@ -198,8 +206,14 @@ void render_device_browser_view(void) {
         const rf_dev_cmd_t *c = (g_browse_dev >= 0) ? browser_cmd(idx) : NULL;
         const char *label = (g_browse_dev < 0) ? g_rf_devices[idx].name : (c ? c->name : "");
 
-        fb_fill_rect(8, y, FB_WIDTH - 16, card_h, is_sel ? RGB_CARD_SEL : RGB_CARD);
-        fb_draw_rect(8, y, FB_WIDTH - 16, card_h, is_sel ? RGB_TEAL : g_theme.pal.outline);
+        bool original = ui_logitech_original();
+        if (original) {
+            if (is_sel && g_physical_nav_enabled) fb_fill_rect(0, y, FB_WIDTH, card_h, RGB_CARD_SEL);
+            fb_fill_rect(0, y + card_h - 1, FB_WIDTH, 1, RGB_DIVIDER);
+        } else {
+            fb_fill_rect(8, y, FB_WIDTH - 16, card_h, is_sel ? RGB_CARD_SEL : RGB_CARD);
+            fb_draw_rect(8, y, FB_WIDTH - 16, card_h, is_sel ? RGB_TEAL : g_theme.pal.outline);
+        }
 
         /* Device images are 45 px line art, drawn at 28 px; command glyphs stay at 22 px */
         int icon_size = g_browse_dev < 0 ? 28 : 22;
@@ -218,7 +232,7 @@ void render_device_browser_view(void) {
         int text_x = has_icon ? 14 + icon_size + 6 : 16;
         char fit[RF_NAME_SIZE];
         fb_fit_text_aa(fit, sizeof(fit), label, &g_font_main, FB_WIDTH - 30 - text_x);
-        fb_draw_text_aa(text_x, y + 9, fit, is_sel ? RGB_WHITE : RGB_CYAN, &g_font_main);
+        fb_draw_text_aa(text_x, y + 9, fit, original || is_sel ? RGB_WHITE : RGB_CYAN, &g_font_main);
         if (g_browse_dev < 0) {
             fb_draw_text_aa(FB_WIDTH - 24, y + 8, ">", is_sel ? RGB_CYAN : RGB_TEXT_MUTED, &g_font_title);
         }
