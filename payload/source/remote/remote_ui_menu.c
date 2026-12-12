@@ -56,8 +56,9 @@ void render_menu(void) {
     menu_item_t items[MENU_MAX];
     int n = menu_items(items);
     int h = n * MENU_ROW_H + 4;
-    fb_fill_rect(MENU_X, MENU_Y, MENU_W, h, RGB_CARD);
-    fb_draw_rect(MENU_X, MENU_Y, MENU_W, h, RGB_TEAL);
+    bool original = ui_logitech_original();
+    fb_fill_rect(MENU_X, MENU_Y, MENU_W, h, original ? RGB_HEADER : RGB_CARD);
+    fb_draw_rect(MENU_X, MENU_Y, MENU_W, h, original ? RGB_DIVIDER : RGB_TEAL);
     for (int i = 0; i < n; i++) {
         int y = MENU_Y + 2 + i * MENU_ROW_H;
         bool sel = (i == g_menu_sel);
@@ -77,7 +78,15 @@ void render_menu(void) {
             if (items[i] == MENU_SETTINGS) fb_draw_cog(MENU_X + 19, y + 17, RGB_WHITE);
             else fb_draw_text_aa(MENU_X + 15, y + 8, "?", RGB_WHITE, &g_font_title);
         }
-        fb_draw_text_aa(MENU_X + 38, y + 9, label, sel ? RGB_WHITE : RGB_TEXT_MUTED, &g_font_main);
+        if (original) {
+            char fit[64];
+            fb_draw_text_aa(MENU_X + 38, y + 9,
+                            fb_fit_text_aa(fit, sizeof(fit), label, &g_font_main, MENU_W - 44),
+                            RGB_WHITE, &g_font_main);
+            if (i + 1 < n) fb_fill_rect(MENU_X + 2, y + MENU_ROW_H - 1, MENU_W - 4, 1, RGB_DIVIDER);
+        } else {
+            fb_draw_text_aa(MENU_X + 38, y + 9, label, sel ? RGB_WHITE : RGB_TEXT_MUTED, &g_font_main);
+        }
     }
 }
 

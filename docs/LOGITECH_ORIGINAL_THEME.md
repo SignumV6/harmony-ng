@@ -1,4 +1,4 @@
-# Logitech Original theme (0.0.3-dev)
+# Logitech Original theme (0.0.4-dev)
 
 Experimental appearance-only starting point for Harmony-NG v3.1.2, targeting the Harmony Ultimate (skin 100). This is not a reproduction of the stock UI yet. The palette uses approximations of the original look; activity geometry and flat device/command row styling now approximate the stock layout; navigation, fonts and gestures are not changed. The theme inherits Classic assets and fonts if available.
 
@@ -29,3 +29,19 @@ The root must already contain the themes directory and a sample remote configura
 ## 0.0.3-dev
 
 Flat settings list styling, retaining all original Harmony-NG actions and confirmation dialogs. Added regression assertions for row dimensions, touch boundaries, second page and layout overrides in `tests/test_remote_mock_ui.c`. Existing theme command-label rendering is unchanged. The assertions have not yet been executed against a full build.
+
+## 0.0.4-dev
+
+- Header uses stock Juniper battery assets with the original 3700/3850 mV thresholds, or percentages when voltage is unavailable. Missing PNGs fall back to the existing battery graphic. Screen titles and the menu glyph are added without moving the existing tap targets. Menu rows use the original-inspired header palette and dividers.
+- The original 22 px header and bottom toolbar are not yet reproduced: the 34 px Harmony-NG header is retained so update, link and menu touch targets remain available. No gesture or RF changes.
+- The optional local font tool below generates the theme's font data from a font you already possess; it does not redistribute fonts.
+
+### Local Museo Sans fonts (optional)
+
+Extract `opt/luadraws/fonts/MuseoSans/MuseoSansCyrl_300.otf` from your own remote backup, locally. Do not commit the OTF or generated FAA files. The original theme used 14 px for typical labels and 17 px for activity names; the following uses those sizes with 18/22 px line heights. The existing renderer only generates ASCII glyphs, so this is not full original international text coverage. Use the original build instructions first to build the host renderer and theme package.
+
+```sh
+python3 tools/remote_render/local_original_fonts.py --font /path/to/MuseoSansCyrl_300.otf --package build/tmp/remote-themes/logitech-original --renderer build/tmp/remote-render/remote_render
+```
+
+Run the font tool after rebuilding the theme package (the theme builder recreates that directory). The files are for local preview and eventual local deployment only. Larger fonts may require further layout adjustments; hardware testing is still outstanding.

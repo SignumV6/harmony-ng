@@ -65,19 +65,67 @@ void header_layout(header_layout_t *l) {
     }
 }
 
+/* The stock Juniper header used three voltage-based battery images and a
+   charging image. Use the filtered Harmony-NG battery reading when voltage
+   is unavailable (e.g. the PC renderer). */
+static const char *original_battery_asset(void) {
+    if (g_battery_info.charging ||
+        strcmp(g_battery_info.powersource, "usb") == 0 ||
+        strcmp(g_battery_info.powersource, "cradle") == 0 ||
+        strcmp(g_battery_info.powersource, "wall_adapter") == 0)
+        return "/opt/luadraws/appscommon/asset/header/charging.png";
+    int mv = g_battery_info.voltage_mv;
+    if (mv ? mv < 3700 : g_battery_info.percent <= 25)
+        return "/opt/luadraws/appscommon/asset/header/level25.png";
+    if (mv ? mv < 3850 : g_battery_info.percent <= 50)
+        return "/opt/luadraws/appscommon/asset/header/level50.png";
+    return "/opt/luadraws/appscommon/asset/header/level100.png";
+}
+
+static const char *original_header_title(void) {
+    switch (g_current_view) {
+        case VIEW_ACTIVITIES: return tr(STR_ACTIVITIES);
+        case VIEW_DEVICES: return tr(STR_COMMANDS);
+        case VIEW_DEVICE_BROWSER: return tr(STR_DEVICES);
+        case VIEW_SETTINGS: return tr(STR_SETTINGS);
+        case VIEW_PAIRING: return tr(STR_RF_PAIRING);
+        case VIEW_NOT_PAIRED: return tr(STR_NOT_PAIRED);
+        default: return "";
+    }
+}
+
 void render_header(void) {
-    if (!blit_png_file(0, 0, FB_WIDTH, 34, "/opt/luadraws/appscommon/asset/footer/toolbarBG.png")) {
+    bool original = ui_logitech_original();
+    if (original || !blit_png_file(0, 0, FB_WIDTH, 34, "/opt/luadraws/appscommon/asset/footer/toolbarBG.png")) {
         fb_fill_rect(0, 0, FB_WIDTH, 34, g_theme.pal.status_bg);
     }
 
     uint16_t gear_col = g_menu_open ? RGB_TEAL : RGB_WHITE;
     if (g_menu_open) fb_fill_rect(2, 3, HDR_GEAR_W - 4, 28, RGB_CARD_SEL);
-    if (!blit_png_file(6, 6, 22, 22, "/opt/luadraws/appscommon/asset/footer/settings.png")) {
+    const char *menu_icon = original
+        ? "/opt/luadraws/appscommon/asset/footer/footermenu.png"
+        : "/opt/luadraws/appscommon/asset/footer/settings.png";
+    if (!blit_png_file(6, 6, 22, 22, menu_icon)) {
         fb_draw_cog(17, 17, gear_col);
     }
 
     header_layout_t l;
     header_layout(&l);
+
+    if (original) {
+        /* Preserve the existing touch regions for menu, updates and RF. A
+           long translated label is fitted into the remaining space. */
+        int right = l.link_x;
+        if (l.update_x >= 0 && l.update_x < right) right = l.update_x;
+        if (l.nav_x >= 0 && l.nav_x < right) right = l.nav_x;
+        int left = HDR_GEAR_W + 3;
+        if (right - left > 20) {
+            char fit[64];
+            fb_draw_text_aa(left, HDR_Y, fb_fit_text_aa(fit, sizeof(fit),
+                            original_header_title(), &g_font_main, right - left - 4),
+                            RGB_WHITE, &g_font_main);
+        }
+    }
 
     if (l.update_x >= 0) {
         bool ota_avail = g_update_ota_available && harmony_version_compare(g_hub_ota_version, HARMONY_REMOTE_VERSION) > 0;
@@ -129,11 +177,13 @@ void render_header(void) {
     int bx = x + 4, by = HDR_BASE + 1 - HDR_GLYPH_H, bw = BATT_W - 2;
     int pct = g_battery_info.percent > 100 ? 100 : g_battery_info.percent;
     uint16_t fill = g_battery_info.charging ? RGB_TEAL : pct <= 20 ? RGB_RED : RGB_WHITE;
-    fb_draw_rect(bx, by, bw, HDR_GLYPH_H, RGB_WHITE);
-    fb_fill_rect(bx + bw, by + 3, 2, HDR_GLYPH_H - 6, RGB_WHITE);
-    int fw = (bw - 4) * pct / 100;
-    if (fw < 1) fw = 1;
-    fb_fill_rect(bx + 2, by + 2, fw, HDR_GLYPH_H - 4, fill);
+    if (!original || !blit_png_file(bx, 6, 20, 20, original_battery_asset())) {
+        fb_draw_rect(bx, by, bw, HDR_GLYPH_H, RGB_WHITE);
+        fb_fill_rect(bx + bw, by + 3, 2, HDR_GLYPH_H - 6, RGB_WHITE);
+        int fw = (bw - 4) * pct / 100;
+        if (fw < 1) fw = 1;
+        fb_fill_rect(bx + 2, by + 2, fw, HDR_GLYPH_H - 4, fill);
+    }
 
     time_t now = ui_wall_time();
     struct tm *tm_info = localtime(&now);
