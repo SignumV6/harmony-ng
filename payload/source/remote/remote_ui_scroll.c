@@ -5,6 +5,7 @@
 #include "remote_ui.h"
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define FLING_PX_PER_MS   0.4f /* a release faster than this moves to the neighbour page */
 #define VELOCITY_WINDOW   60   /* ms of movement the release velocity is measured over */

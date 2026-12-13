@@ -1186,7 +1186,18 @@ int main(void) {
         ui_menu_handle_key(28);
         assert(!ui_favorites_active() && ui_original_panel_active() == ORIGINAL_PANEL_NONE);
         assert(g_current_view == VIEW_SETTINGS);
-        printf("[+] Original keypad and gestures: mapping, duplicate, context, stroke, footer, device choice and horizontal input dispatch\n");
+
+        /* The old Hub sends only built-in themes. Its normal settings push
+           must not replace the locally selected Original theme. */
+        memset(p, 0, sizeof(p));
+        p[0] = 3; p[1] = 1; p[4] = 60;
+        p[21] = rf_theme_id("classic");
+        p[22] = 1;
+        rf_build_frame(&rf, 1, RF_MSG_SETTINGS_PUSH, 1, RF_FLAG_ACK_REQ, p, 25);
+        handle_hub_frame_remote(&rf);
+        assert(ui_logitech_original() && g_home_layout == HOME_LAYOUT_LIST);
+        assert(g_touch_enabled && g_brightness_val == 3);
+        printf("[+] Original keypad and gestures: mapping, duplicate, context, stroke, footer, device choice, horizontal input dispatch and theme retention\n");
     }
 
     free(g_fb_mem);

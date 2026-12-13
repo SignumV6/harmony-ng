@@ -21,6 +21,9 @@ bool remote_view_follows_hub(void) {
 }
 
 static void show_activity_screen(const char *act_id) {
+    ui_favorites_close();
+    ui_original_panel_close();
+    list_scroll_cancel();
     g_current_view = (act_id && act_id[0] && strcmp(act_id, "-1") != 0) ? VIEW_DEVICES : VIEW_ACTIVITIES;
 }
 
