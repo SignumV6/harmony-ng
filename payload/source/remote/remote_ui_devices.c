@@ -505,6 +505,7 @@ static const char *const gesture_map[] = {
 #define KEYPAD_ROW_H 59
 #define KEYPAD_W (FB_WIDTH / 3)
 static original_panel_t s_original_panel;
+static int s_keypad_device_choice = -1;
 static int s_original_panel_sel;
 static char s_original_panel_context[13];
 static uint8_t s_original_panel_version;
@@ -592,18 +593,18 @@ static bool panel_find(original_panel_t panel, int slot, rf_button_t *out) {
 /* If there are no screen digit mappings, discover a single activity device
  * with a complete 0..9 command set. Never select between two receivers/TVs
  * implicitly, or mix screen mappings with another device's commands. */
-static int keypad_device(void) {
+static int keypad_devices(int out[MAX_RF_DEVICES]) {
     const rf_activity_t *act = rf_activity_by_id(g_active_activity_id);
-    if (!g_has_hub_config || !act) return -1;
+    if (!g_has_hub_config || !act) return 0;
     for (int j = 0; j < g_rf_button_count && j < MAX_RF_BUTTONS; j++) {
         const rf_button_t *b = &g_rf_buttons[j];
         if (b->context_type != 1 || b->action_type != 1 ||
             strcmp(b->context_id, g_active_activity_id)) continue;
         const char *p = b->label;
         if (!strncmp(p, "Key:", 4)) p += 4;
-        if (p[0] >= '0' && p[0] <= '9' && !p[1]) return -1;
+        if (p[0] >= '0' && p[0] <= '9' && !p[1]) return 0;
     }
-    int selected = -1;
+    int count = 0;
     for (int j = 0; j < act->dev_count && j < MAX_RF_DEVICES; j++) {
         int dev = act->devs[j];
         if (dev >= g_rf_device_count || !g_rf_devices[dev].id[0] ||
@@ -617,10 +618,31 @@ static int keypad_device(void) {
             digits |= bit;
         }
         if (digits != 0x3ff || duplicates) continue;
-        if (selected >= 0 && selected != dev) return -1;
-        selected = dev;
+        bool seen = false;
+        for (int n = 0; n < count; n++) if (out[n] == dev) seen = true;
+        if (!seen && count < MAX_RF_DEVICES) out[count++] = dev;
     }
-    return selected;
+    return count;
+}
+
+static int keypad_device(void) {
+    int devices[MAX_RF_DEVICES];
+    int count = keypad_devices(devices);
+    if (count == 1) return devices[0];
+    for (int n = 0; n < count; n++)
+        if (devices[n] == s_keypad_device_choice) return devices[n];
+    return -1;
+}
+
+static void keypad_device_cycle(void) {
+    int devices[MAX_RF_DEVICES];
+    int count = keypad_devices(devices);
+    if (count < 2) return;
+    int pos = -1;
+    for (int n = 0; n < count; n++) if (devices[n] == s_keypad_device_choice) pos = n;
+    s_keypad_device_choice = devices[(pos + 1) % count];
+    s_original_panel_sel = 0;
+    g_screen_dirty = true;
 }
 
 static const rf_dev_cmd_t *keypad_direct(int slot, int *dev_out) {
@@ -670,6 +692,7 @@ int ui_original_panel_count(original_panel_t panel) {
 void ui_original_panel_close(void) {
     if (s_original_panel != ORIGINAL_PANEL_NONE) g_screen_dirty = true;
     s_original_panel = ORIGINAL_PANEL_NONE;
+    s_keypad_device_choice = -1;
     s_tap_due = 0;
 }
 
@@ -694,6 +717,7 @@ void ui_original_panel_open(original_panel_t panel) {
     snprintf(s_original_panel_context, sizeof(s_original_panel_context), "%s", g_active_activity_id);
     s_original_panel_version = g_config_version;
     s_original_panel = panel;
+    s_keypad_device_choice = -1;
     s_original_panel_sel = 0;
     while (s_original_panel_sel < panel_slots(panel) - 1 &&
            !panel_available(panel, s_original_panel_sel)) s_original_panel_sel++;
@@ -808,9 +832,21 @@ void ui_original_panel_render(void) {
     if (!blit_png_file(28, ORIGINAL_FOOTER_Y + 10, 16, 21,
                         "/opt/luadraws/appscommon/asset/footer/back.png"))
         panel_label(0, ORIGINAL_FOOTER_Y + 12, 72, "<", RGB_WHITE, &g_font_title);
-    panel_label(75, ORIGINAL_FOOTER_Y + 12, FB_WIDTH - 78,
-                tr(panel == ORIGINAL_PANEL_KEYPAD ? STR_KEYPAD : STR_GESTURES),
-                RGB_WHITE, &g_font_main);
+    const char *footer = tr(panel == ORIGINAL_PANEL_KEYPAD ? STR_KEYPAD : STR_GESTURES);
+    char device_label[RF_NAME_SIZE + 4];
+    if (panel == ORIGINAL_PANEL_KEYPAD) {
+        int devices[MAX_RF_DEVICES];
+        int n = keypad_devices(devices);
+        int selected = keypad_device();
+        if (selected >= 0) {
+            snprintf(device_label, sizeof(device_label), "%s%s", g_rf_devices[selected].name, n > 1 ? " >" : "");
+            footer = device_label;
+        } else if (n > 1) {
+            snprintf(device_label, sizeof(device_label), "%s >", tr(STR_TAB_DEV));
+            footer = device_label;
+        }
+    }
+    panel_label(75, ORIGINAL_FOOTER_Y + 12, FB_WIDTH - 78, footer, RGB_WHITE, &g_font_main);
 }
 
 static bool panel_point(int x, int y) {
@@ -824,6 +860,14 @@ void ui_original_panel_touch(int x, int y, int dx, int dy, bool is_tap) {
     if (is_tap && x >= 0 && x < 72 && y >= ORIGINAL_FOOTER_Y && y < FB_HEIGHT &&
         start_x >= 0 && start_x < 72 && start_y >= ORIGINAL_FOOTER_Y && start_y < FB_HEIGHT) {
         ui_original_panel_close();
+        render_screen();
+        return;
+    }
+    if (panel == ORIGINAL_PANEL_KEYPAD && is_tap && x >= 72 && x < FB_WIDTH &&
+        start_x >= 72 && start_x < FB_WIDTH &&
+        y >= ORIGINAL_FOOTER_Y && y < FB_HEIGHT &&
+        start_y >= ORIGINAL_FOOTER_Y && start_y < FB_HEIGHT) {
+        keypad_device_cycle();
         render_screen();
         return;
     }

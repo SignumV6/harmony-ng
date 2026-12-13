@@ -1156,8 +1156,29 @@ int main(void) {
         assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 0);
         ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
         assert(ui_original_panel_active() == ORIGINAL_PANEL_KEYPAD);
+        ui_original_panel_touch(150, ORIGINAL_FOOTER_Y + 10, 0, 0, true);
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 10);
+        ui_original_panel_touch(150, ORIGINAL_FOOTER_Y + 10, 0, 0, true);
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 10);
         ui_original_panel_close();
-        printf("[+] Original keypad and gestures: mapping, duplicate, context, stroke, footer and safe numeric fallback\n");
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 0);
+
+        /* Real input dispatch, not just direct overlay calls. */
+        g_screen_on = g_touch_enabled = true;
+        g_menu_open = g_key_hint_pending = g_link_panel_open = false;
+        g_touch_down_x = 35; g_touch_down_y = UI_CONTENT_Y + 80;
+        handle_screen_touch_tap(175, UI_CONTENT_Y + 80);
+        assert(ui_favorites_active());
+        g_touch_down_x = 175; g_touch_down_y = UI_CONTENT_Y + 80;
+        handle_screen_touch_tap(35, UI_CONTENT_Y + 80);
+        assert(!ui_favorites_active() && g_current_view == VIEW_DEVICES);
+        g_touch_down_x = 175; g_touch_down_y = UI_CONTENT_Y + 80;
+        handle_screen_touch_tap(35, UI_CONTENT_Y + 80);
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_KEYPAD);
+        g_touch_down_x = 35; g_touch_down_y = UI_CONTENT_Y + 80;
+        handle_screen_touch_tap(175, UI_CONTENT_Y + 80);
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_NONE && g_current_view == VIEW_DEVICES);
+        printf("[+] Original keypad and gestures: mapping, duplicate, context, stroke, footer, device choice and horizontal input dispatch\n");
     }
 
     free(g_fb_mem);
