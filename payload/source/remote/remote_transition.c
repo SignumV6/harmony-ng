@@ -25,7 +25,14 @@ screen_place_t screen_place(void) {
                 g_key_hint_pending || g_link_panel_open || ui_charging_page_active();
     switch (g_current_view) {
         case VIEW_ACTIVITIES: p.section = SECTION_HOME; p.depth = 0; break;
-        case VIEW_DEVICES:    p.section = SECTION_HOME; p.depth = 1; break;
+        case VIEW_DEVICES: {
+            p.section = SECTION_HOME;
+            p.depth = 1;
+            original_panel_t panel = ui_original_panel_active();
+            if (ui_favorites_active()) { p.depth = 2; p.id = 1001; }
+            else if (panel != ORIGINAL_PANEL_NONE) { p.depth = 2; p.id = 1001 + (int)panel; }
+            break;
+        }
         case VIEW_DEVICE_BROWSER:
             p.section = SECTION_DEVICES;
             p.depth = g_browse_dev >= 0 ? 1 : 0;

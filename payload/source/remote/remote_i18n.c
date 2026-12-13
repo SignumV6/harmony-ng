@@ -291,6 +291,18 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Back: close", "Zurueck: schliessen", "Retour : fermer", "Terug: sluiten", "Atras: cerrar", "Indietro: chiudi" },
     /* STR_CHARGING */
     { "Charging", "Wird geladen", "En charge", "Opladen", "Cargando", "In carica" },
+    /* STR_FAVORITES */
+    { "Favorites", "Favoriten", "Favoris", "Favorieten", "Favoritos", "Preferiti" },
+    /* STR_KEYPAD */
+    { "Keypad", "Ziffernblock", "Clavier", "Toetsen", "Teclado", "Tastierino" },
+    /* STR_GESTURES */
+    { "Gestures", "Gesten", "Gestes", "Gebaren", "Gestos", "Gesti" },
+    /* STR_GESTURE_TAP */
+    { "Tap", "Tippen", "Toucher", "Tik", "Toque", "Tocco" },
+    /* STR_GESTURE_HOLD */
+    { "Hold", "Halten", "Maintenir", "Vasthouden", "Mantener", "Tieni" },
+    /* STR_ORIGINAL_MAP_MISSING */
+    { "Check button mapping", "Tastenbelegung pruefen", "Verifier les touches", "Controleer toetsen", "Comprobar teclas", "Controlla tasti" },
 };
 
 const char *tr_lang(remote_str_id_t id, remote_lang_t lang) {

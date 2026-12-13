@@ -259,12 +259,48 @@ void handle_screen_touch_tap(int x, int y) {
         return;
     }
 
+    /* Original activity carousel: right = commands -> favorites -> keypad
+     * -> commands; left traverses the same pages in reverse. Vertical
+     * strokes still page favorites; gesture pad commands remain distinct. */
+    if (ui_logitech_original() && g_current_view == VIEW_DEVICES &&
+        g_has_hub_config && g_active_activity_id[0] &&
+        strcmp(g_active_activity_id, "-1") != 0 &&
+        !is_tap && abs(dx) >= h_thresh && abs(dx) >= (abs(dy) * 3 / 2) &&
+        g_touch_down_y >= UI_CONTENT_Y && g_touch_down_y < ORIGINAL_FOOTER_Y &&
+        y >= UI_CONTENT_Y && y < ORIGINAL_FOOTER_Y &&
+        ui_original_panel_active() != ORIGINAL_PANEL_GESTURES) {
+        if (ui_favorites_active()) {
+            if (dx > 0) ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
+            else ui_favorites_close();
+        } else if (ui_original_panel_active() == ORIGINAL_PANEL_KEYPAD) {
+            if (dx > 0) ui_original_panel_close();
+            else ui_favorites_open();
+        } else if (dx > 0) {
+            ui_favorites_open();
+        } else {
+            ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
+        }
+        render_screen();
+        return;
+    }
+
+    if (ui_original_panel_active() != ORIGINAL_PANEL_NONE && y < FB_HEIGHT) {
+        ui_original_panel_touch(x, y, dx, dy, is_tap);
+        return;
+    }
+
+    if (ui_favorites_active() && y < FB_HEIGHT) {
+        ui_original_cancel_pending();
+        ui_favorites_touch(x, y, dx, dy, is_tap);
+        return;
+    }
+
     if (is_tap && y < UI_CONTENT_Y) {
         header_layout_t l;
         pthread_mutex_lock(&g_render_mutex); /* measures text with the theme fonts, which a theme change frees */
         header_layout(&l);
         pthread_mutex_unlock(&g_render_mutex);
-        if (x < HDR_GEAR_W) {
+        if (x < HDR_GEAR_W && !ui_original_footer_visible()) {
             ui_menu_open();
             render_screen();
         } else if (x >= l.link_x - 4 && x < l.link_x + l.link_w + 4) {
@@ -290,6 +326,7 @@ void handle_screen_touch_tap(int x, int y) {
         if (dy < 0) {
             printf("[*] Swipe Up (dy=%d) -> next page\n", dy);
             if (g_current_view == VIEW_ACTIVITIES) {
+                if (ui_original_activity_list()) return;
                 int page_size = activity_page_size();
                 int cur_page = g_selected_activity / page_size;
                 if ((cur_page + 1) * page_size < activity_list_count()) g_selected_activity = (cur_page + 1) * page_size;
@@ -307,6 +344,7 @@ void handle_screen_touch_tap(int x, int y) {
         } else {
             printf("[*] Swipe Down (dy=%d) -> prev page\n", dy);
             if (g_current_view == VIEW_ACTIVITIES) {
+                if (ui_original_activity_list()) return;
                 int page_size = activity_page_size();
                 int cur_page = g_selected_activity / page_size;
                 if (cur_page > 0) g_selected_activity = (cur_page - 1) * page_size;
@@ -331,6 +369,9 @@ void handle_screen_touch_tap(int x, int y) {
      * (handle_navigation_key()) */
     if (y >= FB_HEIGHT) {
         if (!g_cap_buttons_enabled) return;
+        ui_original_cancel_pending();
+        ui_favorites_close();
+        ui_original_panel_close();
         remote_haptic_tap();
         g_confirm_pending_rf_code = 0;
         if (!is_remote_paired()) {
@@ -349,6 +390,24 @@ void handle_screen_touch_tap(int x, int y) {
     }
 
     if (!is_tap) return;
+
+    if (ui_original_footer_visible() && y >= ORIGINAL_FOOTER_Y) {
+        if (x >= 0 && x < FB_WIDTH / 3) {
+            remote_haptic_tap();
+            if (g_current_view == VIEW_ACTIVITIES) open_device_browser();
+            else ui_go_back();
+            render_screen();
+        } else if (x >= 2 * FB_WIDTH / 3 && x < FB_WIDTH) {
+            remote_haptic_tap();
+            ui_menu_open();
+            render_screen();
+        } else if (x >= FB_WIDTH / 3 && x < 2 * FB_WIDTH / 3 && g_current_view == VIEW_DEVICES) {
+            remote_haptic_tap();
+            open_device_browser();
+            render_screen();
+        }
+        return;
+    }
 
     if (g_current_view == VIEW_ACTIVITIES) {
         /* On the running activity's carousel card, a device row opens that device's commands */
@@ -422,6 +481,12 @@ void handle_screen_touch_tap(int x, int y) {
 }
 
 void handle_navigation_key(int code, int value) {
+    if (value == 1 && (code == 102 || code == 364) && g_cap_buttons_enabled) {
+        ui_favorites_close();
+        ui_original_panel_close();
+    }
+    if (value == 1) ui_original_cancel_pending();
+    if (ui_original_panel_key(code, value) || ui_favorites_key(code, value)) return;
     if (value == 1 && g_cap_buttons_enabled && (code == 102 || code == 364)) remote_haptic_tap();
     if (value == 1) ui_help_close(); /* the Activities and Devices keys leave Help */
     if (code == 364 && value == 0) {
@@ -502,6 +567,7 @@ void handle_navigation_key(int code, int value) {
                 int count = activity_list_count(), old_page = g_selected_activity / activity_page_size();
                 if (count > 0) g_selected_activity = (g_selected_activity > 0) ? g_selected_activity - 1 : count - 1;
                 if (home_layout_is_carousel()) home_scroll_slide_from(old_page, get_monotonic_ms());
+                else if (ui_original_activity_list()) list_scroll_reveal(get_monotonic_ms());
             } else if (g_current_view == VIEW_DEVICE_BROWSER) {
                 device_browser_move(-1);
                 list_scroll_reveal(get_monotonic_ms());
@@ -528,6 +594,7 @@ void handle_navigation_key(int code, int value) {
                 int count = activity_list_count(), old_page = g_selected_activity / activity_page_size();
                 if (count > 0) g_selected_activity = (g_selected_activity < count - 1) ? g_selected_activity + 1 : 0;
                 if (home_layout_is_carousel()) home_scroll_slide_from(old_page, get_monotonic_ms());
+                else if (ui_original_activity_list()) list_scroll_reveal(get_monotonic_ms());
             } else if (g_current_view == VIEW_DEVICE_BROWSER) {
                 device_browser_move(1);
                 list_scroll_reveal(get_monotonic_ms());

@@ -45,7 +45,8 @@ const cJSON *get_device_list_acquire(struct cfg_snap **snap) {
             "{\"id\":\"rc5_amp\",\"name\":\"Rc5Amp\",\"interDeviceDelay\":0,\"interKeyDelay\":0,\"holdInterKeyDelay\":0,\"commands\":["
             "{\"name\":\"Mute\",\"keyCode\":\"G:Philips RC5 13 Bit Toggle:()(0x140D)():3\"},"
             "{\"name\":\"Plain\",\"keyCode\":\"G:Philips RC5 13 Bit:()(0x140D)():3\"},"
-            "{\"name\":\"Other\",\"keyCode\":\"G:RC5 Second Toggle:()(0x140D)():3\"}]},"
+            "{\"name\":\"Other\",\"keyCode\":\"G:RC5 Second Toggle:()(0x140D)():3\"},"
+            "{\"name\":\"MS30\",\"keyCode\":\"G:Microsoft 30 Bit:()(0x3FAD6FA6)():3\"}]},"
             "{\"id\":\"rc5_tv\",\"name\":\"Rc5Tv\",\"interDeviceDelay\":0,\"interKeyDelay\":0,\"holdInterKeyDelay\":0,\"commands\":["
             "{\"name\":\"Mute\",\"keyCode\":\"G:Philips RC5 13 Bit Toggle:()(0x000D)():3\"}]},"
             "{\"id\":\"custom_dev\",\"name\":\"CustomDev\",\"commands\":["
@@ -340,7 +341,8 @@ int main(void) {
         { "rc5_amp", "Mute", 0 }, { "rc5_amp", "Mute", 1 }, { "rc5_tv", "Mute", 0 }, { "rc5_amp", "Mute", 0 },
         { "rc5_amp", "Plain", 0 }, { "rc5_tv", "Mute", 1 }, { "rc5_amp", "Mute", 1 }, { "rc5_amp", "Plain", 0 },
         /* a second "Toggle" protocol of the same device has its own bit */
-        { "rc5_amp", "Mute", 0 }, { "rc5_amp", "Other", 0 }, { "rc5_amp", "Other", 1 }, { "rc5_amp", "Mute", 1 },
+        { "rc5_amp", "Mute", 0 }, { "rc5_amp", "Other", 0 }, { "rc5_amp", "Other", 1 },
+        { "rc5_amp", "MS30", 0 }, { "rc5_amp", "MS30", 1 }, { "rc5_amp", "Mute", 1 },
     };
     for (size_t i = 0; i < sizeof(rc5) / sizeof(rc5[0]); i++) {
         usleep(120 * 1000); /* past the duplicate-press window */

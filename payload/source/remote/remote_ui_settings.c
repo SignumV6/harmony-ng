@@ -109,8 +109,13 @@ static void render_settings_categories(void) {
         uint16_t bg = is_sel ? RGB_CARD_SEL : RGB_CARD;
         uint16_t border = is_sel ? RGB_TEAL : g_theme.pal.outline;
 
-        fb_fill_rect(8, y, FB_WIDTH - 16, card_h, bg);
-        fb_draw_rect(8, y, FB_WIDTH - 16, card_h, border);
+        if (ui_logitech_original()) {
+            if (is_sel) fb_fill_rect(0, y, FB_WIDTH, card_h, bg);
+            fb_fill_rect(0, y + card_h - 1, FB_WIDTH, 1, RGB_DIVIDER);
+        } else {
+            fb_fill_rect(8, y, FB_WIDTH - 16, card_h, bg);
+            fb_draw_rect(8, y, FB_WIDTH - 16, card_h, border);
+        }
 
         bool has_icon = blit_png_file(14, y + 7, 20, 20, cat_icons[i]);
         int text_x = has_icon ? 40 : 14;
@@ -149,8 +154,13 @@ static void render_settings_items(const char *title, int count, const char **lab
         uint16_t bg = is_sel ? RGB_CARD_SEL : RGB_CARD;
         uint16_t border = is_sel ? RGB_TEAL : g_theme.pal.outline;
 
-        fb_fill_rect(8, y, FB_WIDTH - 16, card_h, bg);
-        fb_draw_rect(8, y, FB_WIDTH - 16, card_h, border);
+        if (ui_logitech_original()) {
+            if (is_sel) fb_fill_rect(0, y, FB_WIDTH, card_h, bg);
+            fb_fill_rect(0, y + card_h - 1, FB_WIDTH, 1, RGB_DIVIDER);
+        } else {
+            fb_fill_rect(8, y, FB_WIDTH - 16, card_h, bg);
+            fb_draw_rect(8, y, FB_WIDTH - 16, card_h, border);
+        }
 
         bool has_icon = false;
         if (icons && icons[i]) {

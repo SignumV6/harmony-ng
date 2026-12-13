@@ -54,6 +54,14 @@ int home_layout(void);
 const char *home_layout_name(void);
 /* Shows the running activity's page in the carousel */
 void home_select_running(void);
+bool ui_logitech_original(void);
+bool ui_original_activity_list(void);
+#define ORIGINAL_ROW_H 68
+#define ORIGINAL_DEVICE_ROW_H 80
+#define ORIGINAL_COMMAND_ROW_H 65
+#define ORIGINAL_FOOTER_Y (FB_HEIGHT - 45)
+bool ui_original_footer_visible(void);
+void render_original_footer(void);
 int activity_page_size(void);
 void activity_slot_rect(int slot, int *x, int *y, int *w, int *h);
 /* The activity on the current home page under (x, y), or -1 */
@@ -73,6 +81,29 @@ void draw_activity_card(const rf_activity_t *act, int x, int bottom, const char 
 /* The device (an index into g_rf_devices) on the card's row at screen y, or -1 */
 int activity_card_device_at(const rf_activity_t *act, int bottom, int y);
 void render_device_browser_view(void);
+/* Favorite tiles are explicit Fav: screen button mappings for the running activity. */
+int ui_favorites_count(void);
+bool ui_favorites_active(void);
+void ui_favorites_open(void);
+void ui_favorites_close(void);
+void ui_favorites_render(void);
+const char *ui_original_favorite_display_name(const char *label);
+void ui_favorites_touch(int x, int y, int dx, int dy, bool is_tap);
+bool ui_favorites_key(int code, int value);
+/* Original-theme auxiliary panels use explicit synchronized screen buttons. */
+typedef enum { ORIGINAL_PANEL_NONE, ORIGINAL_PANEL_KEYPAD, ORIGINAL_PANEL_GESTURES } original_panel_t;
+int ui_original_panel_count(original_panel_t panel);
+original_panel_t ui_original_panel_active(void);
+void ui_original_panel_open(original_panel_t panel);
+void ui_original_panel_close(void);
+void ui_original_panel_render(void);
+void ui_original_panel_touch(int x, int y, int dx, int dy, bool is_tap);
+bool ui_original_panel_key(int code, int value);
+int ui_original_gesture_slot(int dx, int dy, bool is_tap);
+void ui_original_tick(uint64_t now);
+void ui_original_cancel_pending(void);
+void ui_original_touch_started(void);
+int ui_original_channel_parse(const char *label, int *slots, int capacity);
 void render_settings_screen(void);
 void render_pairing_screen(void);
 void render_not_paired_screen(void);

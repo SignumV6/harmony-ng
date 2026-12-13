@@ -8,17 +8,20 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef enum { MENU_HELP, MENU_SETTINGS } menu_item_t;
+typedef enum { MENU_HELP, MENU_GESTURES, MENU_SETTINGS } menu_item_t;
 
 #define MENU_X     4
 #define MENU_Y     36
 #define MENU_W     150
 #define MENU_ROW_H 34
-#define MENU_MAX   4
+#define MENU_MAX   3
 
 static int menu_items(menu_item_t *out) {
     int n = 0;
     if (g_active_activity_id[0] && strcmp(g_active_activity_id, "-1") != 0) out[n++] = MENU_HELP;
+    if (ui_logitech_original() && g_current_view == VIEW_DEVICES) {
+        if (ui_original_panel_count(ORIGINAL_PANEL_GESTURES) > 0) out[n++] = MENU_GESTURES;
+    }
     out[n++] = MENU_SETTINGS;
     return n;
 }
@@ -41,9 +44,16 @@ static void menu_activate(int idx) {
     if (idx < 0 || idx >= n) return;
     switch (items[idx]) {
         case MENU_HELP:
+            ui_favorites_close();
+            ui_original_panel_close();
             ui_help_start();
             break;
+        case MENU_GESTURES:
+            ui_original_panel_open(ORIGINAL_PANEL_GESTURES);
+            break;
         case MENU_SETTINGS:
+            ui_favorites_close();
+            ui_original_panel_close();
             g_current_view = VIEW_SETTINGS;
             g_settings_subview = SETTINGS_VIEW_CATEGORIES;
             g_selected_sub_item = 0;
@@ -52,32 +62,53 @@ static void menu_activate(int idx) {
     }
 }
 
+static void menu_origin(int n, int *x, int *y) {
+    bool footer = ui_original_footer_visible();
+    *x = footer ? FB_WIDTH - MENU_W - 4 : MENU_X;
+    *y = footer ? ORIGINAL_FOOTER_Y - (n * MENU_ROW_H + 4) : MENU_Y;
+}
+
 void render_menu(void) {
     menu_item_t items[MENU_MAX];
     int n = menu_items(items);
     int h = n * MENU_ROW_H + 4;
-    fb_fill_rect(MENU_X, MENU_Y, MENU_W, h, RGB_CARD);
-    fb_draw_rect(MENU_X, MENU_Y, MENU_W, h, RGB_TEAL);
+    int mx, my;
+    menu_origin(n, &mx, &my);
+    bool original = ui_logitech_original();
+    fb_fill_rect(mx, my, MENU_W, h, original ? RGB_HEADER : RGB_CARD);
+    fb_draw_rect(mx, my, MENU_W, h, original ? RGB_DIVIDER : RGB_TEAL);
     for (int i = 0; i < n; i++) {
-        int y = MENU_Y + 2 + i * MENU_ROW_H;
+        int y = my + 2 + i * MENU_ROW_H;
         bool sel = (i == g_menu_sel);
-        if (sel) fb_fill_rect(MENU_X + 2, y, MENU_W - 4, MENU_ROW_H, RGB_CARD_SEL);
+        if (sel) fb_fill_rect(mx + 2, y, MENU_W - 4, MENU_ROW_H, RGB_CARD_SEL);
         const char *icon = NULL, *label = "";
         switch (items[i]) {
             case MENU_HELP:
                 icon = "/opt/luadraws/appscommon/asset/footer/help.png";
                 label = tr(STR_HELP);
                 break;
+            case MENU_GESTURES:
+                icon = "/opt/luadraws/appscommon/asset/gesture/gesturehand.png";
+                label = tr(STR_GESTURES);
+                break;
             case MENU_SETTINGS:
                 icon = "/opt/luadraws/appscommon/asset/footer/settings.png";
                 label = tr(STR_SETTINGS);
                 break;
         }
-        if (!blit_png_file(MENU_X + 8, y + 6, 22, 22, icon)) {
-            if (items[i] == MENU_SETTINGS) fb_draw_cog(MENU_X + 19, y + 17, RGB_WHITE);
-            else fb_draw_text_aa(MENU_X + 15, y + 8, "?", RGB_WHITE, &g_font_title);
+        if (!icon || !blit_png_file(mx + 8, y + 6, 22, 22, icon)) {
+            if (items[i] == MENU_SETTINGS) fb_draw_cog(mx + 19, y + 17, RGB_WHITE);
+            else fb_draw_text_aa(mx + 10, y + 8, items[i] == MENU_GESTURES ? "<>" : "?", RGB_WHITE, &g_font_main);
         }
-        fb_draw_text_aa(MENU_X + 38, y + 9, label, sel ? RGB_WHITE : RGB_TEXT_MUTED, &g_font_main);
+        if (original) {
+            char fit[64];
+            fb_draw_text_aa(mx + 38, y + 9,
+                            fb_fit_text_aa(fit, sizeof(fit), label, &g_font_main, MENU_W - 44),
+                            RGB_WHITE, &g_font_main);
+            if (i + 1 < n) fb_fill_rect(mx + 2, y + MENU_ROW_H - 1, MENU_W - 4, 1, RGB_DIVIDER);
+        } else {
+            fb_draw_text_aa(mx + 38, y + 9, label, sel ? RGB_WHITE : RGB_TEXT_MUTED, &g_font_main);
+        }
     }
 }
 
@@ -109,8 +140,10 @@ bool ui_menu_handle_key(int code) {
 void ui_menu_handle_tap(int x, int y) {
     menu_item_t items[MENU_MAX];
     int n = menu_items(items);
-    int row = (y - MENU_Y - 2) / MENU_ROW_H;
-    if (x >= MENU_X && x < MENU_X + MENU_W && y >= MENU_Y + 2 && row < n) {
+    int mx, my;
+    menu_origin(n, &mx, &my);
+    int row = (y - my - 2) / MENU_ROW_H;
+    if (x >= mx && x < mx + MENU_W && y >= my + 2 && row < n) {
         menu_activate(row);
     } else {
         ui_menu_close();

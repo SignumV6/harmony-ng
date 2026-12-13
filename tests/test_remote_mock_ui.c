@@ -106,6 +106,66 @@ int main(void) {
     assert(non_zero > 1000);
     printf("[+] Render produced %d active pixels\n", non_zero);
 
+    /* Logitech Original: render and hit-test identical flat row geometry.
+       Change the name only here; the loaded palette/fonts remain valid. */
+    {
+        char saved_theme[sizeof(g_theme.name)];
+        memcpy(saved_theme, g_theme.name, sizeof(saved_theme));
+        int saved_count = g_activity_count;
+        int saved_layout = g_home_layout;
+        bool saved_nav = g_physical_nav_enabled;
+        int saved_sel = g_selected_activity;
+        snprintf(g_theme.name, sizeof(g_theme.name), "logitech-original");
+        g_home_layout = HOME_LAYOUT_LIST;
+        g_physical_nav_enabled = false;
+        g_activity_count = 5;
+        g_selected_activity = 0;
+        assert(activity_page_size() == 3);
+        list_scroll_to(0);
+        for (int slot = 0; slot < 3; slot++) {
+            int x, y, w, h;
+            activity_slot_rect(slot, &x, &y, &w, &h);
+            assert(x == 0 && w == FB_WIDTH && y == UI_CONTENT_Y + slot * 68);
+            assert(h == 68);
+            assert(home_activity_at(120, y) == slot);
+            assert(home_activity_at(120, y + h - 1) == slot);
+        }
+        assert(home_activity_at(120, UI_CONTENT_Y - 1) == -1);
+        assert(home_activity_at(120, ORIGINAL_FOOTER_Y - 1) == 3);
+        assert(home_activity_at(120, ORIGINAL_FOOTER_Y) == -1);
+        assert(home_activity_at(FB_WIDTH, UI_CONTENT_Y) == -1);
+        list_scroll_to(68);
+        assert(home_activity_at(120, UI_CONTENT_Y) == 1);
+        assert(home_activity_at(120, ORIGINAL_FOOTER_Y - 1) == 4);
+        list_scroll_to(10000);
+        assert(home_activity_at(120, ORIGINAL_FOOTER_Y - 1) == 4);
+        tap(200, ORIGINAL_FOOTER_Y + 10);
+        assert(g_menu_open);
+        ui_menu_close();
+        tap(120, ORIGINAL_FOOTER_Y + 10);
+        assert(!g_menu_open && !g_is_switching_activity);
+        tap(30, ORIGINAL_FOOTER_Y + 10);
+        assert(g_current_view == VIEW_DEVICE_BROWSER);
+        list_geom_t original_dev;
+        assert(list_geometry(&original_dev));
+        assert(list_row_pitch(&original_dev) == ORIGINAL_DEVICE_ROW_H);
+        assert(list_view_height(&original_dev) == ORIGINAL_FOOTER_Y - UI_CONTENT_Y);
+        assert(list_row_at(ORIGINAL_FOOTER_Y) == -1);
+        tap(30, ORIGINAL_FOOTER_Y + 10);
+        assert(g_current_view == VIEW_ACTIVITIES);
+        list_scroll_to(0);
+        g_home_layout = HOME_LAYOUT_GRID;
+        assert(activity_page_size() == ACT_GRID_COLS * ACT_GRID_ROWS);
+        g_home_layout = HOME_LAYOUT_CAROUSEL;
+        assert(activity_page_size() == 1);
+        memcpy(g_theme.name, saved_theme, sizeof(saved_theme));
+        g_activity_count = saved_count;
+        g_home_layout = saved_layout;
+        g_physical_nav_enabled = saved_nav;
+        g_selected_activity = saved_sel;
+        assert(activity_page_size() == ACT_PAGE_SIZE);
+    }
+
     /* 4. Status bar: the gear opens the menu, and a tap outside it closes the menu without acting.
           The bottom keys drive the screen only without touch, which the NAV indicator shows */
     printf("[-] Testing status bar menu and NAV indicator...\n");
@@ -969,6 +1029,179 @@ int main(void) {
         printf("[+] Icon larger than %d bytes dropped while receiving\n", RF_ICON_MAX_BYTES);
         rc = system("rm -rf /tmp/harmony_mock/data/assets /tmp/harmony_mock/data/etc /tmp/hng_m");
         (void)rc;
+    }
+
+    /* Favorites: the active context and explicit prefix determine eligibility;
+       do not dispatch a guessed channel or include another activity's button. */
+    {
+        snprintf(g_theme.name, sizeof(g_theme.name), "logitech-original");
+        g_current_view = VIEW_DEVICES;
+        g_has_hub_config = true;
+        g_rf_button_count = 5;
+        g_is_switching_activity = g_is_syncing_config = g_is_ota_updating = false;
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "1234");
+        memset(g_rf_buttons, 0, sizeof(g_rf_buttons[0]) * 5);
+        for (int j = 0; j < 5; j++) {
+            g_rf_buttons[j].context_type = 1;
+            g_rf_buttons[j].action_type = 1;
+            snprintf(g_rf_buttons[j].context_id, sizeof(g_rf_buttons[j].context_id), "1234");
+        }
+        snprintf(g_rf_buttons[0].label, sizeof(g_rf_buttons[0].label), "Fav: ARD");
+        snprintf(g_rf_buttons[1].label, sizeof(g_rf_buttons[1].label), "Fav: ZDF");
+        snprintf(g_rf_buttons[1].context_id, sizeof(g_rf_buttons[1].context_id), "9999");
+        snprintf(g_rf_buttons[2].label, sizeof(g_rf_buttons[2].label), "Fav: ");
+        snprintf(g_rf_buttons[3].label, sizeof(g_rf_buttons[3].label), "Fav: Power");
+        g_rf_buttons[3].action_type = 3;
+        snprintf(g_rf_buttons[4].label, sizeof(g_rf_buttons[4].label), "VolumeUp");
+        assert(ui_favorites_count() == 1);
+        ui_favorites_open();
+        assert(ui_favorites_active());
+        render_frame();
+        ui_favorites_touch(30, ORIGINAL_FOOTER_Y + 10, 0, 0, true);
+        assert(!ui_favorites_active());
+        ui_favorites_open();
+        g_config_version++;
+        assert(!ui_favorites_active());
+        ui_favorites_open();
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "9999");
+        assert(!ui_favorites_active());
+        snprintf(g_theme.name, sizeof(g_theme.name), "classic");
+        ui_favorites_open();
+        assert(!ui_favorites_active());
+        snprintf(g_theme.name, sizeof(g_theme.name), "logitech-original");
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "1234");
+        g_rf_button_count = 0;
+        ui_favorites_open();
+        assert(ui_favorites_active() && ui_favorites_count() == 0);
+        render_frame();
+        ui_favorites_close();
+        assert(!strcmp(ui_original_favorite_display_name("Fav:11|SRTL"), "Super-RTL"));
+        assert(!strcmp(ui_original_favorite_display_name("Fav:22|13th"), "13th Street"));
+        assert(!strcmp(ui_original_favorite_display_name("Fav:11|Super"), "Super-RTL"));
+        assert(!strcmp(ui_original_favorite_display_name("Fav:2|ARD"), "ARD"));
+        printf("[+] Original favorites: context, prefix, action, footer, empty view, theme and version guards; compact display names\n");
+    }
+
+    /* Original panels: only unique explicit screen-button mappings are usable.
+       Verify gesture classification, context changes and footer dismissal. */
+    {
+        snprintf(g_theme.name, sizeof(g_theme.name), "logitech-original");
+        g_current_view = VIEW_DEVICES;
+        g_has_hub_config = true;
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "1234");
+        g_rf_button_count = 6;
+        memset(g_rf_buttons, 0, sizeof(g_rf_buttons[0]) * 6);
+        const char *labels[] = { "Key:1", "Key:2", "Key:2", "Swipe:Left", "Swipe:Tap", "Key:3" };
+        for (int j = 0; j < 6; j++) {
+            g_rf_buttons[j].context_type = 1;
+            g_rf_buttons[j].action_type = 1;
+            snprintf(g_rf_buttons[j].context_id, sizeof(g_rf_buttons[j].context_id), "1234");
+            snprintf(g_rf_buttons[j].label, sizeof(g_rf_buttons[j].label), "%s", labels[j]);
+        }
+        g_rf_buttons[4].action_type = 3;
+        snprintf(g_rf_buttons[5].context_id, sizeof(g_rf_buttons[5].context_id), "9999");
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 1);
+        assert(ui_original_panel_count(ORIGINAL_PANEL_GESTURES) == 1);
+        assert(ui_original_gesture_slot(0, -65, false) == 0);
+        assert(ui_original_gesture_slot(-65, 0, false) == 1);
+        assert(ui_original_gesture_slot(3, -4, true) == 2);
+        assert(ui_original_gesture_slot(65, 0, false) == 3);
+        assert(ui_original_gesture_slot(0, 65, false) == 4);
+        assert(ui_original_gesture_slot(50, 50, false) == -1);
+        assert(ui_original_gesture_slot(20, 0, true) == -1);
+        assert(ui_original_gesture_slot(25, 0, false) == -1);
+        int slots[7];
+        assert(ui_original_channel_parse("Fav:012#|ARD", slots, 7) == 4);
+        assert(slots[0] == 10 && slots[1] == 0 && slots[2] == 1 && slots[3] == 11);
+        assert(ui_original_channel_parse("Fav:1234567|X", slots, 7) == -1);
+        assert(ui_original_channel_parse("Fav:12x|X", slots, 7) == -1);
+        assert(ui_original_channel_parse("Fav:12|", slots, 7) == -1);
+        assert(ui_original_channel_parse("Fav:12#|X", slots, 2) == -1);
+        ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_KEYPAD);
+        render_frame();
+        ui_original_panel_touch(30, ORIGINAL_FOOTER_Y + 10, 0, 0, true);
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_NONE);
+        ui_original_panel_open(ORIGINAL_PANEL_GESTURES);
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_GESTURES);
+        render_frame();
+        g_config_version++;
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_NONE);
+        ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "9999");
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_NONE);
+        snprintf(g_theme.name, sizeof(g_theme.name), "classic");
+        ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_NONE);
+        snprintf(g_theme.name, sizeof(g_theme.name), "logitech-original");
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "1234");
+        g_rf_button_count = 1;
+        snprintf(g_rf_buttons[0].label, sizeof(g_rf_buttons[0].label), "1");
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 1);
+        g_rf_button_count = 0;
+        g_rf_activity_count = 1;
+        memset(&g_rf_activities[0], 0, sizeof(g_rf_activities[0]));
+        snprintf(g_rf_activities[0].id, sizeof(g_rf_activities[0].id), "1234");
+        g_rf_activities[0].dev_count = 1;
+        g_rf_activities[0].devs[0] = 0;
+        g_rf_device_count = 2;
+        snprintf(g_rf_devices[0].id, sizeof(g_rf_devices[0].id), "7");
+        snprintf(g_rf_devices[1].id, sizeof(g_rf_devices[1].id), "8");
+        g_rf_dev_cmd_count = 20;
+        memset(g_rf_dev_cmds, 0, sizeof(g_rf_dev_cmds[0]) * 20);
+        for (int j = 0; j < 20; j++) {
+            g_rf_dev_cmds[j].dev_idx = j / 10;
+            g_rf_dev_cmds[j].cmd_idx = j % 10;
+            snprintf(g_rf_dev_cmds[j].name, sizeof(g_rf_dev_cmds[j].name), "%d", j % 10);
+        }
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 10);
+        g_rf_activities[0].dev_count = 2;
+        g_rf_activities[0].devs[1] = 1;
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 0);
+        ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_KEYPAD);
+        ui_original_panel_touch(150, ORIGINAL_FOOTER_Y + 10, 0, 0, true);
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 10);
+        ui_original_panel_touch(150, ORIGINAL_FOOTER_Y + 10, 0, 0, true);
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 10);
+        ui_original_panel_close();
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 0);
+
+        /* Real input dispatch, not just direct overlay calls. */
+        g_screen_on = g_touch_enabled = true;
+        g_menu_open = g_key_hint_pending = g_link_panel_open = false;
+        for (int step = 0; step < 3; step++) {
+            g_touch_down_x = 35; g_touch_down_y = UI_CONTENT_Y + 80;
+            handle_screen_touch_tap(175, UI_CONTENT_Y + 80);
+            assert(ui_favorites_active() == (step == 0));
+            assert(ui_original_panel_active() == (step == 1 ? ORIGINAL_PANEL_KEYPAD : ORIGINAL_PANEL_NONE));
+            assert(g_current_view == VIEW_DEVICES);
+        }
+        for (int step = 0; step < 3; step++) {
+            g_touch_down_x = 175; g_touch_down_y = UI_CONTENT_Y + 80;
+            handle_screen_touch_tap(35, UI_CONTENT_Y + 80);
+            assert(ui_favorites_active() == (step == 1));
+            assert(ui_original_panel_active() == (step == 0 ? ORIGINAL_PANEL_KEYPAD : ORIGINAL_PANEL_NONE));
+            assert(g_current_view == VIEW_DEVICES);
+        }
+        /* With no gesture mappings, the active menu has just Help and Settings. */
+        ui_menu_open();
+        ui_menu_handle_key(108);
+        ui_menu_handle_key(28);
+        assert(!ui_favorites_active() && ui_original_panel_active() == ORIGINAL_PANEL_NONE);
+        assert(g_current_view == VIEW_SETTINGS);
+
+        /* The old Hub sends only built-in themes. Its normal settings push
+           must not replace the locally selected Original theme. */
+        memset(p, 0, sizeof(p));
+        p[0] = 3; p[1] = 1; p[4] = 60;
+        p[21] = rf_theme_id("classic");
+        p[22] = 1;
+        rf_build_frame(&rf, 1, RF_MSG_SETTINGS_PUSH, 1, RF_FLAG_ACK_REQ, p, 25);
+        handle_hub_frame_remote(&rf);
+        assert(ui_logitech_original() && g_home_layout == HOME_LAYOUT_LIST);
+        assert(g_touch_enabled && g_brightness_val == 3);
+        printf("[+] Original keypad and gestures: mapping, duplicate, context, stroke, footer, device choice, horizontal input dispatch and theme retention\n");
     }
 
     free(g_fb_mem);

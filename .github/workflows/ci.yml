@@ -115,6 +115,18 @@ jobs:
           mkdir -p build/tmp/remote-root
           build/tmp/remote-render/remote_render render --root build/tmp/remote-root -o build/tmp/activities.png
           test -s build/tmp/activities.png
+      - name: Package Logitech Original USB test build
+        if: ${{ github.repository == 'SignumV6/harmony-ng' && github.head_ref == 'logitech-original' }}
+        run: |
+          python3 tools/remote_render/package_logitech_original.py --out build/tmp/logitech-original-package
+      - name: Upload Logitech Original USB test build
+        if: ${{ github.repository == 'SignumV6/harmony-ng' && github.head_ref == 'logitech-original' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: HarmonyNG-LogitechOriginal-0.1.0-rc1
+          path: build/tmp/logitech-original-package/
+          if-no-files-found: error
+          retention-days: 30
 
   build-hub:
     name: Compile Hub MIPS Binaries
@@ -144,6 +156,22 @@ jobs:
           ./build/compile_all.sh hub
           file payload/bin/hub_daemon payload/bin/hub_rf
           ls -lh payload/bin/hub_* payload/bin/register_ehci payload/bin/eth_fix payload/bin/mknod
+      - name: Package Microsoft 30 Bit Hub hotfix
+        if: ${{ github.repository == 'SignumV6/harmony-ng' && github.head_ref == 'logitech-original' }}
+        run: |
+          mkdir -p build/tmp/ms30-hotfix
+          cp payload/bin/hub_daemon build/tmp/ms30-hotfix/
+          git rev-parse HEAD > build/tmp/ms30-hotfix/build-commit.txt
+          cd build/tmp/ms30-hotfix
+          sha256sum hub_daemon build-commit.txt > SHA256SUMS.txt
+      - name: Upload Microsoft 30 Bit Hub hotfix
+        if: ${{ github.repository == 'SignumV6/harmony-ng' && github.head_ref == 'logitech-original' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: HarmonyNG-3.1.2-MS30-Hub-Hotfix
+          path: build/tmp/ms30-hotfix/
+          if-no-files-found: error
+          retention-days: 30
 
   test-mock-system:
     # Firmware code (Hub daemons, remote UI, device scripts, web UI) built and run on the host

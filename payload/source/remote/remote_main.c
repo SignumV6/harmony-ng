@@ -638,6 +638,7 @@ int main(int argc, char **argv) {
         }
 
         ui_help_tick(now_ms);
+        ui_original_tick(now_ms);
         remote_stream_tick(now_ms);
 
         if (g_confirm_pending_idx >= 0 && now_ms >= g_confirm_pending_deadline_ms) {
@@ -819,11 +820,15 @@ int main(int argc, char **argv) {
                         key_set_swallowed(ev.code, true);
                         continue;
                     }
-                    if (ev.value == 1) ui_link_panel_dismiss(); /* the key still acts */
+                    if (ev.value == 1) {
+                        ui_original_cancel_pending();
+                        ui_link_panel_dismiss(); /* the key still acts */
+                    }
                     /* The open menu takes the D-pad, OK and Back; releases pass through */
                     if (g_menu_open && ev.value != 0 && ui_menu_handle_key(ev.code)) continue;
                     /* Help takes the D-pad, OK and Back; other keys, such as volume, still act */
                     if (!g_menu_open && ui_help_active() && ev.value != 0 && ui_help_handle_key(ev.code)) continue;
+                    if (!g_menu_open && (ui_original_panel_key(ev.code, ev.value) || ui_favorites_key(ev.code, ev.value))) continue;
 
                     uint16_t rf_code = linux_to_harmony_rf_key(ev.code);
 
@@ -1006,6 +1011,7 @@ int main(int argc, char **argv) {
                         g_touch_down_x = g_touch_cur_x;
                         g_touch_down_y = g_touch_cur_y;
                         g_touch_down_ms = get_monotonic_ms();
+                        ui_original_touch_started();
                         g_touch_need_down_latch = false;
                         printf("[*] Touch DOWN latched on SYN at (%d, %d)\n", g_touch_down_x, g_touch_down_y);
                         home_scroll_touch_down(g_touch_down_x, g_touch_down_y, g_touch_down_ms);

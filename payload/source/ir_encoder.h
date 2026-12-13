@@ -65,7 +65,8 @@ int ir_keycode_is_rc5_toggle(const char *keycode);
 
 /* ir_encode_harmony_keycode() with the RC5 toggle bit of this press: rc5_toggle 1 sends an RC5
  * "Toggle" code with its toggle bit (bit 11 of the 13 sent) flipped, 0 as stored. Other codes
- * ignore it. A stock Hub keeps the bit per device and protocol and flips it after each press. */
+ * ignore it, except Microsoft 30 Bit, which sets value bit 15 to the supplied toggle.
+ * A stock Hub keeps the bit per device and protocol and flips it after each press. */
 int ir_encode_harmony_keycode_toggle(const char *keycode, uint8_t min_repeats, int rc5_toggle,
                                     uint8_t **out_buf, size_t *out_len);
 

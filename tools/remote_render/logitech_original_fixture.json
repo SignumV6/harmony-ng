@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "slot": 1,
+  "activities": [
+    {
+      "id": "1",
+      "name": "Watch TV",
+      "icon": "watchtv",
+      "devs": [
+        0,
+        1
+      ]
+    },
+    {
+      "id": "2",
+      "name": "Listen to music",
+      "icon": "music",
+      "devs": [
+        1
+      ]
+    },
+    {
+      "id": "3",
+      "name": "Play games",
+      "icon": "game"
+    },
+    {
+      "id": "4",
+      "name": "Watch a movie",
+      "icon": "movie"
+    },
+    {
+      "id": "5",
+      "name": "Radio",
+      "icon": "radio"
+    }
+  ],
+  "devices": [
+    {
+      "id": "10",
+      "name": "Television",
+      "icon": "TV",
+      "commands": [
+        "PowerOn",
+        "InputHDMI1",
+        "VolumeUp",
+        "VolumeDown",
+        "Mute",
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "id": "11",
+      "name": "AV receiver",
+      "icon": "receiver",
+      "commands": [
+        "PowerOn",
+        "VolumeUp",
+        "VolumeDown",
+        "Mute"
+      ]
+    }
+  ],
+  "buttons": [
+    {
+      "ctx": "1",
+      "label": "VolumeUp",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 0
+    },
+    {
+      "ctx": "1",
+      "label": "VolumeDown",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 1
+    },
+    {
+      "ctx": "1",
+      "label": "Mute",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 2
+    },
+    {
+      "ctx": "1",
+      "label": "Fav:1|ARD",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 3
+    },
+    {
+      "ctx": "1",
+      "label": "Fav:2|ZDF",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 4
+    },
+    {
+      "ctx": "1",
+      "label": "Fav:3|3sat",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 5
+    },
+    {
+      "ctx": "1",
+      "label": "Key:0",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 6
+    },
+    {
+      "ctx": "1",
+      "label": "Key:1",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 7
+    },
+    {
+      "ctx": "1",
+      "label": "Key:2",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 8
+    },
+    {
+      "ctx": "1",
+      "label": "Key:3",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 9
+    },
+    {
+      "ctx": "1",
+      "label": "Key:4",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 10
+    },
+    {
+      "ctx": "1",
+      "label": "Key:5",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 11
+    },
+    {
+      "ctx": "1",
+      "label": "Key:6",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 12
+    },
+    {
+      "ctx": "1",
+      "label": "Key:7",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 13
+    },
+    {
+      "ctx": "1",
+      "label": "Key:8",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 14
+    },
+    {
+      "ctx": "1",
+      "label": "Key:9",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 15
+    },
+    {
+      "ctx": "1",
+      "label": "Key:Clear",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 16
+    },
+    {
+      "ctx": "1",
+      "label": "Key:Enter",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 17
+    },
+    {
+      "ctx": "1",
+      "label": "Swipe:Up",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 18
+    },
+    {
+      "ctx": "1",
+      "label": "Swipe:Down",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 19
+    },
+    {
+      "ctx": "1",
+      "label": "Swipe:Left",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 20
+    },
+    {
+      "ctx": "1",
+      "label": "Swipe:Right",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 21
+    },
+    {
+      "ctx": "1",
+      "label": "Swipe:Tap",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 22
+    },
+    {
+      "ctx": "1",
+      "label": "Swipe:Double",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 23
+    },
+    {
+      "ctx": "1",
+      "label": "Swipe:Hold",
+      "ctype": 1,
+      "atype": 1,
+      "bidx": 24
+    }
+  ]
+}

@@ -5,6 +5,7 @@
 #include "remote_ui.h"
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define FLING_PX_PER_MS   0.4f /* a release faster than this moves to the neighbour page */
 #define VELOCITY_WINDOW   60   /* ms of movement the release velocity is measured over */
@@ -54,7 +55,7 @@ static int pitch(void) {
 }
 
 static bool can_scroll(void) {
-    return g_current_view == VIEW_ACTIVITIES && g_touch_enabled && !g_menu_open && !ui_help_active() &&
+    return g_current_view == VIEW_ACTIVITIES && !ui_original_activity_list() && g_touch_enabled && !g_menu_open && !ui_help_active() &&
            !g_link_panel_open && !g_key_hint_pending && !ui_charging_page_active() && g_confirm_pending_idx < 0 &&
            !g_is_switching_activity && !g_is_syncing_config && !g_is_ota_updating && page_count() > 1;
 }
@@ -230,18 +231,37 @@ static struct {
 } l = { .key = -1 };
 
 bool list_geometry(list_geom_t *g) {
-    if (g_current_view == VIEW_DEVICES) {
-        *g = (list_geom_t){ 1, UI_CONTENT_Y, LIST_PAGE_SIZE, get_active_dev_cmd_count(), g_selected_device_cmd };
+    if (g_current_view == VIEW_ACTIVITIES && ui_original_activity_list()) {
+        /* Negative key distinct from the uninitialised sentinel (-1). */
+        *g = (list_geom_t){ -2, UI_CONTENT_Y, activity_page_size(), activity_list_count(), g_selected_activity };
+    } else if (g_current_view == VIEW_DEVICES) {
+        int count = get_active_dev_cmd_count();
+        bool original = ui_logitech_original() && count > 0;
+        int rows = original ? (ORIGINAL_FOOTER_Y - UI_CONTENT_Y) / ORIGINAL_COMMAND_ROW_H : LIST_PAGE_SIZE;
+        *g = (list_geom_t){ original ? -3 : 1, UI_CONTENT_Y, rows, count, g_selected_device_cmd };
     } else if (g_current_view == VIEW_DEVICE_BROWSER) {
-        *g = (list_geom_t){ 2 + g_browse_dev, browser_list_y(), browser_page_size(), browser_item_count(), g_browse_sel };
+        int key = ui_logitech_original() ? -5 - g_browse_dev : 2 + g_browse_dev;
+        *g = (list_geom_t){ key, browser_list_y(), browser_page_size(), browser_item_count(), g_browse_sel };
     } else {
         return false;
     }
     return true;
 }
 
+int list_row_pitch(const list_geom_t *g) {
+    if (g->key == -2) return ORIGINAL_ROW_H;
+    if (g->key == -4) return ORIGINAL_DEVICE_ROW_H;
+    if (g->key <= -3) return ORIGINAL_COMMAND_ROW_H;
+    return LIST_ROW_PITCH;
+}
+
+int list_view_height(const list_geom_t *g) {
+    return g->key <= -2 ? ORIGINAL_FOOTER_Y - g->y : g->rows * LIST_ROW_PITCH;
+}
+
 static int list_max(const list_geom_t *g) {
-    return g->count > g->rows ? (g->count - g->rows) * LIST_ROW_PITCH : 0;
+    int max = g->count * list_row_pitch(g) - list_view_height(g);
+    return max > 0 ? max : 0;
 }
 
 static int clamp_scroll(const list_geom_t *g, int px) {
@@ -255,7 +275,7 @@ static bool list_sync(list_geom_t *g) {
     if (g->key != l.key) {
         l.key = g->key;
         l.tracking = l.dragging = l.caught = l.settling = false;
-        l.scroll = clamp_scroll(g, g->sel / g->rows * g->rows * LIST_ROW_PITCH);
+        l.scroll = clamp_scroll(g, g->sel / g->rows * g->rows * list_row_pitch(g));
     } else if (!l.dragging && !l.settling) {
         l.scroll = clamp_scroll(g, l.scroll);
     }
@@ -263,9 +283,9 @@ static bool list_sync(list_geom_t *g) {
 }
 
 static bool list_can_scroll(list_geom_t *g) {
-    return list_sync(g) && g_touch_enabled && !g_menu_open && !ui_help_active() && !g_link_panel_open &&
+    return list_sync(g) && g_touch_enabled && !g_menu_open && !ui_help_active() && !ui_favorites_active() && ui_original_panel_active() == ORIGINAL_PANEL_NONE && !g_link_panel_open &&
            !g_key_hint_pending && !ui_charging_page_active() && !g_is_switching_activity && !g_is_syncing_config && !g_is_ota_updating &&
-           g->count > g->rows;
+           list_max(g) > 0;
 }
 
 static void list_settle_to(int target, uint32_t ms_dur, uint64_t ms) {
@@ -279,7 +299,7 @@ static void list_settle_to(int target, uint32_t ms_dur, uint64_t ms) {
 void list_scroll_touch_down(int x, int y, uint64_t ms) {
     list_geom_t g;
     l.tracking = l.dragging = l.caught = false;
-    if (!list_can_scroll(&g) || y < g.y || y >= g.y + g.rows * LIST_ROW_PITCH) return;
+    if (!list_can_scroll(&g) || y < g.y || y >= g.y + list_view_height(&g)) return;
     l.tracking = true;
     l.caught = l.settling;
     l.settling = false;
@@ -315,14 +335,29 @@ bool list_scroll_touch_move(int x, int y, uint64_t ms) {
 /* A fling carries on and slows down, coming to rest with a row at the top */
 bool list_scroll_touch_up(int x, int y, uint64_t ms) {
     list_geom_t g;
-    (void)x;
     if (!l.tracking) return false;
     l.tracking = false;
     if (!list_sync(&g)) return false;
+    /* A horizontal activity stroke must reach the page dispatcher, even
+     * if a small initial vertical motion caught the list or began a drag. */
+    int dx = x - l.down_x, dy = y - l.down_y;
+    int threshold = g_touch_sensitivity == 1 ? 48 : (g_touch_sensitivity == 3 ? 28 : 38);
+    if (ui_logitech_original() && g_current_view == VIEW_DEVICES &&
+        g_has_hub_config && g_active_activity_id[0] &&
+        strcmp(g_active_activity_id, "-1") != 0 &&
+        abs(dx) >= threshold && abs(dx) >= abs(dy) * 3 / 2 &&
+        l.down_y >= UI_CONTENT_Y && l.down_y < ORIGINAL_FOOTER_Y &&
+        y >= UI_CONTENT_Y && y < ORIGINAL_FOOTER_Y) {
+        l.scroll = clamp_scroll(&g, l.down_scroll);
+        l.dragging = l.caught = l.settling = false;
+        return false;
+    }
     if (!l.dragging) {
         if (!l.caught) return false;
         l.caught = false;
-        int row = (l.scroll + LIST_ROW_PITCH / 2) / LIST_ROW_PITCH * LIST_ROW_PITCH;
+        int pitch = list_row_pitch(&g);
+        int row = (l.scroll + pitch / 2) / pitch * pitch;
+        if (g.key <= -2 && l.scroll >= list_max(&g) - pitch / 2) row = list_max(&g);
         list_settle_to(clamp_scroll(&g, row), LIST_SETTLE_MS, ms);
         return true;
     }
@@ -336,7 +371,9 @@ bool list_scroll_touch_up(int x, int y, uint64_t ms) {
     }
     float v = release_velocity(&l.finger);
     float rest = (float)l.scroll - v * LIST_FLING_TAU;
-    int target = clamp_scroll(&g, (int)(rest / LIST_ROW_PITCH + (rest < 0 ? -0.5f : 0.5f)) * LIST_ROW_PITCH);
+    int pitch = list_row_pitch(&g);
+    int target = clamp_scroll(&g, (int)(rest / pitch + (rest < 0 ? -0.5f : 0.5f)) * pitch);
+    if (g.key <= -2 && rest >= max - pitch / 2) target = max;
     /* Ease-out cubic starts at 3 * distance / duration: the list leaves at the finger's speed */
     float speed = fabsf(v);
     float dur = speed > 0.05f ? 3.0f * (float)abs(target - l.scroll) / speed : LIST_SETTLE_MS;
@@ -367,14 +404,15 @@ bool list_scroll_tick(uint64_t ms) {
 void list_scroll_reveal(uint64_t ms) {
     list_geom_t g;
     if (!list_sync(&g) || g.count <= 0) return;
-    int top = g.sel * LIST_ROW_PITCH, target = l.scroll;
+    int pitch = list_row_pitch(&g), height = list_view_height(&g);
+    int top = g.sel * pitch, target = l.scroll;
     if (top < l.scroll) target = top;
-    else if (top + LIST_ROW_PITCH > l.scroll + g.rows * LIST_ROW_PITCH) target = top - (g.rows - 1) * LIST_ROW_PITCH;
+    else if (top + pitch > l.scroll + height) target = top + pitch - height;
     target = clamp_scroll(&g, target);
     l.tracking = l.dragging = l.caught = false;
     if (target == l.scroll) return;
     /* A step to the next row slides; a wrap from the last row to the first jumps */
-    if (abs(target - l.scroll) <= g.rows * LIST_ROW_PITCH) {
+    if (abs(target - l.scroll) <= height) {
         list_settle_to(target, LIST_REVEAL_MS, ms);
     } else {
         l.settling = false;
@@ -404,8 +442,10 @@ void list_scroll_to(int px) {
 
 int list_row_at(int y) {
     list_geom_t g;
-    if (!list_sync(&g) || y < g.y || y >= g.y + g.rows * LIST_ROW_PITCH) return -1;
-    int idx = (y - g.y + l.scroll) / LIST_ROW_PITCH;
+    if (!list_sync(&g) || y < g.y || y >= g.y + list_view_height(&g)) return -1;
+    int pos = y - g.y + l.scroll;
+    if (pos < 0) return -1;
+    int idx = pos / list_row_pitch(&g);
     return idx >= 0 && idx < g.count ? idx : -1;
 }
 

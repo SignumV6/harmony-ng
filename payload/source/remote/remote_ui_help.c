@@ -188,7 +188,11 @@ void render_help(void) {
     pthread_mutex_lock(&s_help_lock);
     int y = UI_CONTENT_Y;
     fb_fill_rect(0, y - 3, FB_WIDTH, FB_HEIGHT - y + 3, RGB_BG);
-    fb_draw_text_aa(12, y + 8, tr(STR_HELP), RGB_WHITE, &g_font_title);
+    int title_x = 12;
+    if (ui_logitech_original() &&
+        blit_png_file(12, y + 3, 28, 28, "/opt/luadraws/appscommon/asset/footer/help.png"))
+        title_x = 48;
+    fb_draw_text_aa(title_x, y + 8, tr(STR_HELP), RGB_WHITE, &g_font_title);
     const char *act = s_help.act_id;
     for (int i = 0; i < g_rf_activity_count; i++) {
         if (strcmp(g_rf_activities[i].id, s_help.act_id) == 0) act = g_rf_activities[i].name;
