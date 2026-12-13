@@ -259,6 +259,11 @@ void handle_screen_touch_tap(int x, int y) {
         return;
     }
 
+    if (ui_original_panel_active() != ORIGINAL_PANEL_NONE && y < FB_HEIGHT) {
+        ui_original_panel_touch(x, y, dx, dy, is_tap);
+        return;
+    }
+
     if (ui_favorites_active() && y < FB_HEIGHT) {
         ui_favorites_touch(x, y, dx, dy, is_tap);
         return;
@@ -339,6 +344,7 @@ void handle_screen_touch_tap(int x, int y) {
     if (y >= FB_HEIGHT) {
         if (!g_cap_buttons_enabled) return;
         ui_favorites_close();
+        ui_original_panel_close();
         remote_haptic_tap();
         g_confirm_pending_rf_code = 0;
         if (!is_remote_paired()) {
@@ -448,8 +454,11 @@ void handle_screen_touch_tap(int x, int y) {
 }
 
 void handle_navigation_key(int code, int value) {
-    if (value == 1 && (code == 102 || code == 364) && g_cap_buttons_enabled) ui_favorites_close();
-    if (ui_favorites_key(code, value)) return;
+    if (value == 1 && (code == 102 || code == 364) && g_cap_buttons_enabled) {
+        ui_favorites_close();
+        ui_original_panel_close();
+    }
+    if (ui_original_panel_key(code, value) || ui_favorites_key(code, value)) return;
     if (value == 1 && g_cap_buttons_enabled && (code == 102 || code == 364)) remote_haptic_tap();
     if (value == 1) ui_help_close(); /* the Activities and Devices keys leave Help */
     if (code == 364 && value == 0) {

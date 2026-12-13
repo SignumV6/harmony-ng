@@ -824,7 +824,7 @@ int main(int argc, char **argv) {
                     if (g_menu_open && ev.value != 0 && ui_menu_handle_key(ev.code)) continue;
                     /* Help takes the D-pad, OK and Back; other keys, such as volume, still act */
                     if (!g_menu_open && ui_help_active() && ev.value != 0 && ui_help_handle_key(ev.code)) continue;
-                    if (!g_menu_open && ui_favorites_key(ev.code, ev.value)) continue;
+                    if (!g_menu_open && (ui_original_panel_key(ev.code, ev.value) || ui_favorites_key(ev.code, ev.value))) continue;
 
                     uint16_t rf_code = linux_to_harmony_rf_key(ev.code);
 

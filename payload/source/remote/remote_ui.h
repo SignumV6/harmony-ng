@@ -89,6 +89,16 @@ void ui_favorites_close(void);
 void ui_favorites_render(void);
 void ui_favorites_touch(int x, int y, int dx, int dy, bool is_tap);
 bool ui_favorites_key(int code, int value);
+/* Original-theme auxiliary panels use explicit synchronized screen buttons. */
+typedef enum { ORIGINAL_PANEL_NONE, ORIGINAL_PANEL_KEYPAD, ORIGINAL_PANEL_GESTURES } original_panel_t;
+int ui_original_panel_count(original_panel_t panel);
+original_panel_t ui_original_panel_active(void);
+void ui_original_panel_open(original_panel_t panel);
+void ui_original_panel_close(void);
+void ui_original_panel_render(void);
+void ui_original_panel_touch(int x, int y, int dx, int dy, bool is_tap);
+bool ui_original_panel_key(int code, int value);
+int ui_original_gesture_slot(int dx, int dy, bool is_tap);
 void render_settings_screen(void);
 void render_pairing_screen(void);
 void render_not_paired_screen(void);

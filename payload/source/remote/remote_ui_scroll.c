@@ -282,7 +282,7 @@ static bool list_sync(list_geom_t *g) {
 }
 
 static bool list_can_scroll(list_geom_t *g) {
-    return list_sync(g) && g_touch_enabled && !g_menu_open && !ui_help_active() && !ui_favorites_active() && !g_link_panel_open &&
+    return list_sync(g) && g_touch_enabled && !g_menu_open && !ui_help_active() && !ui_favorites_active() && ui_original_panel_active() == ORIGINAL_PANEL_NONE && !g_link_panel_open &&
            !g_key_hint_pending && !ui_charging_page_active() && !g_is_switching_activity && !g_is_syncing_config && !g_is_ota_updating &&
            list_max(g) > 0;
 }

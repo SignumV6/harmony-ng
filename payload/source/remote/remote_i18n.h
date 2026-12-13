@@ -190,6 +190,9 @@ typedef enum {
     STR_HELP_BACK_CLOSES,
     STR_CHARGING,
     STR_FAVORITES,
+    STR_KEYPAD,
+    STR_GESTURES,
+    STR_GESTURE_TAP,
 
     STR_COUNT
 } remote_str_id_t;

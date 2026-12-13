@@ -8,19 +8,22 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef enum { MENU_HELP, MENU_FAVORITES, MENU_SETTINGS } menu_item_t;
+typedef enum { MENU_HELP, MENU_FAVORITES, MENU_KEYPAD, MENU_GESTURES, MENU_SETTINGS } menu_item_t;
 
 #define MENU_X     4
 #define MENU_Y     36
 #define MENU_W     150
 #define MENU_ROW_H 34
-#define MENU_MAX   4
+#define MENU_MAX   5
 
 static int menu_items(menu_item_t *out) {
     int n = 0;
     if (g_active_activity_id[0] && strcmp(g_active_activity_id, "-1") != 0) out[n++] = MENU_HELP;
-    if (ui_logitech_original() && g_current_view == VIEW_DEVICES && ui_favorites_count() > 0)
-        out[n++] = MENU_FAVORITES;
+    if (ui_logitech_original() && g_current_view == VIEW_DEVICES) {
+        if (ui_favorites_count() > 0) out[n++] = MENU_FAVORITES;
+        if (ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) > 0) out[n++] = MENU_KEYPAD;
+        if (ui_original_panel_count(ORIGINAL_PANEL_GESTURES) > 0) out[n++] = MENU_GESTURES;
+    }
     out[n++] = MENU_SETTINGS;
     return n;
 }
@@ -43,12 +46,22 @@ static void menu_activate(int idx) {
     if (idx < 0 || idx >= n) return;
     switch (items[idx]) {
         case MENU_HELP:
+            ui_favorites_close();
+            ui_original_panel_close();
             ui_help_start();
             break;
         case MENU_FAVORITES:
             ui_favorites_open();
             break;
+        case MENU_KEYPAD:
+            ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
+            break;
+        case MENU_GESTURES:
+            ui_original_panel_open(ORIGINAL_PANEL_GESTURES);
+            break;
         case MENU_SETTINGS:
+            ui_favorites_close();
+            ui_original_panel_close();
             g_current_view = VIEW_SETTINGS;
             g_settings_subview = SETTINGS_VIEW_CATEGORIES;
             g_selected_sub_item = 0;
@@ -86,6 +99,14 @@ void render_menu(void) {
                 icon = NULL;
                 label = tr(STR_FAVORITES);
                 break;
+            case MENU_KEYPAD:
+                icon = "/opt/luadraws/appscommon/asset/commands/numpad.png";
+                label = tr(STR_KEYPAD);
+                break;
+            case MENU_GESTURES:
+                icon = "/opt/luadraws/appscommon/asset/gesture/gesturehand.png";
+                label = tr(STR_GESTURES);
+                break;
             case MENU_SETTINGS:
                 icon = "/opt/luadraws/appscommon/asset/footer/settings.png";
                 label = tr(STR_SETTINGS);
@@ -93,7 +114,7 @@ void render_menu(void) {
         }
         if (!icon || !blit_png_file(mx + 8, y + 6, 22, 22, icon)) {
             if (items[i] == MENU_SETTINGS) fb_draw_cog(mx + 19, y + 17, RGB_WHITE);
-            else fb_draw_text_aa(mx + 15, y + 8, items[i] == MENU_FAVORITES ? "*" : "?", RGB_WHITE, &g_font_title);
+            else fb_draw_text_aa(mx + 10, y + 8, items[i] == MENU_FAVORITES ? "*" : items[i] == MENU_KEYPAD ? "123" : items[i] == MENU_GESTURES ? "<>" : "?", RGB_WHITE, &g_font_main);
         }
         if (original) {
             char fit[64];

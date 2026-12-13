@@ -323,6 +323,7 @@ bool ui_favorites_active(void) {
 void ui_favorites_open(void) {
     if (!ui_logitech_original() || g_current_view != VIEW_DEVICES ||
         !ui_favorites_count() || g_is_syncing_config || g_is_switching_activity || g_is_ota_updating) return;
+    ui_original_panel_close();
     list_scroll_cancel();
     snprintf(s_favorites_context, sizeof(s_favorites_context), "%s", g_active_activity_id);
     s_favorites_version = g_config_version;
@@ -449,6 +450,225 @@ bool ui_favorites_key(int code, int value) {
             if (value == 1) favorite_activate(s_favorites_sel);
             break;
         default: return false;
+    }
+    render_screen();
+    return true;
+}
+
+/* Keypad and gestures use deliberately named screen commands rather than
+   inferring a device or command from the active activity's title. Ambiguous
+   duplicate labels are not usable. No new Hub/RF protocol is required. */
+static const char *const keypad_map[] = {
+    "Key:1", "Key:2", "Key:3", "Key:4", "Key:5", "Key:6",
+    "Key:7", "Key:8", "Key:9", "Key:Clear", "Key:0", "Key:Enter"
+};
+static const char *const keypad_labels[] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "OK"
+};
+static const char *const gesture_map[] = {
+    "Swipe:Up", "Swipe:Left", "Swipe:Tap", "Swipe:Right", "Swipe:Down"
+};
+#define KEYPAD_COUNT 12
+#define GESTURE_COUNT 5
+#define KEYPAD_ROW_H 59
+#define KEYPAD_W (FB_WIDTH / 3)
+static original_panel_t s_original_panel;
+static int s_original_panel_sel;
+static char s_original_panel_context[13];
+static uint8_t s_original_panel_version;
+
+static int panel_slots(original_panel_t panel) {
+    return panel == ORIGINAL_PANEL_KEYPAD ? KEYPAD_COUNT :
+           panel == ORIGINAL_PANEL_GESTURES ? GESTURE_COUNT : 0;
+}
+
+static const char *panel_mapping(original_panel_t panel, int slot) {
+    if (slot < 0 || slot >= panel_slots(panel)) return NULL;
+    return panel == ORIGINAL_PANEL_KEYPAD ? keypad_map[slot] : gesture_map[slot];
+}
+
+static bool panel_find(original_panel_t panel, int slot, rf_button_t *out) {
+    const char *label = panel_mapping(panel, slot);
+    if (!label || !g_has_hub_config || !g_active_activity_id[0] ||
+        strcmp(g_active_activity_id, "-1") == 0) return false;
+    bool found = false;
+    for (int j = 0; j < g_rf_button_count && j < MAX_RF_BUTTONS; j++) {
+        const rf_button_t *button = &g_rf_buttons[j];
+        if (button->context_type != 1 || button->action_type != 1 ||
+            strcmp(button->context_id, g_active_activity_id) != 0 ||
+            strcmp(button->label, label) != 0) continue;
+        if (found) return false;
+        found = true;
+        if (out) *out = *button;
+    }
+    return found;
+}
+
+int ui_original_panel_count(original_panel_t panel) {
+    int count = 0;
+    for (int j = 0; j < panel_slots(panel); j++)
+        if (panel_find(panel, j, NULL)) count++;
+    return count;
+}
+
+void ui_original_panel_close(void) {
+    if (s_original_panel != ORIGINAL_PANEL_NONE) g_screen_dirty = true;
+    s_original_panel = ORIGINAL_PANEL_NONE;
+}
+
+original_panel_t ui_original_panel_active(void) {
+    if (s_original_panel != ORIGINAL_PANEL_NONE &&
+        (!ui_logitech_original() || g_current_view != VIEW_DEVICES ||
+         strcmp(s_original_panel_context, g_active_activity_id) != 0 ||
+         s_original_panel_version != g_config_version || g_is_syncing_config ||
+         g_is_switching_activity || g_is_ota_updating ||
+         !ui_original_panel_count(s_original_panel)))
+        ui_original_panel_close();
+    return s_original_panel;
+}
+
+void ui_original_panel_open(original_panel_t panel) {
+    if (!ui_logitech_original() || g_current_view != VIEW_DEVICES ||
+        !ui_original_panel_count(panel) || g_is_syncing_config ||
+        g_is_switching_activity || g_is_ota_updating) return;
+    ui_favorites_close();
+    list_scroll_cancel();
+    snprintf(s_original_panel_context, sizeof(s_original_panel_context), "%s", g_active_activity_id);
+    s_original_panel_version = g_config_version;
+    s_original_panel = panel;
+    s_original_panel_sel = 0;
+    while (s_original_panel_sel < panel_slots(panel) - 1 &&
+           !panel_find(panel, s_original_panel_sel, NULL)) s_original_panel_sel++;
+    g_screen_dirty = true;
+}
+
+static void panel_send(int slot) {
+    original_panel_t panel = ui_original_panel_active();
+    rf_button_t button;
+    if (!panel_find(panel, slot, &button)) return;
+    if (!g_rf_link_connected) {
+        show_notice(tr(STR_NOTICE_HUB_NOT_CONNECTED), 2500);
+        return;
+    }
+    if (g_update_config_available || g_is_syncing_config ||
+        (g_hub_config_version && g_hub_config_version != g_config_version)) {
+        show_notice(tr(STR_NOTICE_SYNCING), 2500);
+        return;
+    }
+    if (ui_original_panel_active() != panel ||
+        strcmp(button.context_id, g_active_activity_id) != 0) return;
+    s_original_panel_sel = slot;
+    rf_send_screen_button_press(button.context_id, button.btn_index, button.label);
+}
+
+/* Classify one completed stroke only. A diagonal or short drag is ignored.
+   Coordinates and footer crossings are checked separately by the tap handler. */
+int ui_original_gesture_slot(int dx, int dy, bool is_tap) {
+    if (is_tap) return (abs(dx) <= 12 && abs(dy) <= 12) ? 2 : -1;
+    int ax = abs(dx), ay = abs(dy);
+    if (ax >= 38 && ax >= (ay * 3 + 1) / 2) return dx < 0 ? 1 : 3;
+    if (ay >= 38 && ay >= (ax * 3 + 1) / 2) return dy < 0 ? 0 : 4;
+    return -1;
+}
+
+static void panel_label(int x, int y, int w, const char *label,
+                        uint16_t color, const font_aa_t *font) {
+    char fit[32];
+    fb_fit_text_aa(fit, sizeof(fit), label, font, w - 4);
+    fb_draw_text_aa(x + (w - fb_text_width_aa(fit, font)) / 2, y, fit, color, font);
+}
+
+static void panel_tile(original_panel_t panel, int slot, int x, int y, int w, int height,
+                       const char *label) {
+    bool enabled = panel_find(panel, slot, NULL);
+    bool selected = enabled && s_original_panel_sel == slot &&
+                    (g_physical_nav_enabled || !g_touch_enabled);
+    if (selected) fb_fill_rect(x + 2, y + 2, w - 4, height - 4, RGB_CARD_SEL);
+    fb_draw_rect(x, y, w, height, RGB_DIVIDER);
+    panel_label(x, y + (height - g_font_title.height) / 2, w, label,
+                enabled ? RGB_WHITE : RGB_TEXT_MUTED, &g_font_title);
+}
+
+void ui_original_panel_render(void) {
+    original_panel_t panel = ui_original_panel_active();
+    if (panel == ORIGINAL_PANEL_NONE) return;
+    fb_clip_rows(UI_CONTENT_Y, ORIGINAL_FOOTER_Y);
+    if (panel == ORIGINAL_PANEL_KEYPAD) {
+        for (int j = 0; j < KEYPAD_COUNT; j++)
+            panel_tile(panel, j, j % 3 * KEYPAD_W, UI_CONTENT_Y + j / 3 * KEYPAD_ROW_H,
+                       KEYPAD_W, KEYPAD_ROW_H, keypad_labels[j]);
+    } else {
+        /* One open gesture pad; the five labels indicate assigned directions,
+           not buttons that trigger commands when swiped across. */
+        const int cy = UI_CONTENT_Y + (ORIGINAL_FOOTER_Y - UI_CONTENT_Y) / 2;
+        const int w = FB_WIDTH / 3, cell_h = 58;
+        panel_tile(panel, 0, w, UI_CONTENT_Y + 12, w, cell_h, "^");
+        panel_tile(panel, 1, 0, cy - cell_h / 2, w, cell_h, "<");
+        panel_tile(panel, 2, w, cy - cell_h / 2, w, cell_h, tr(STR_GESTURE_TAP));
+        panel_tile(panel, 3, w * 2, cy - cell_h / 2, w, cell_h, ">");
+        panel_tile(panel, 4, w, ORIGINAL_FOOTER_Y - cell_h - 12, w, cell_h, "v");
+    }
+    fb_clip_reset();
+    fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, FB_HEIGHT - ORIGINAL_FOOTER_Y, RGB_HEADER);
+    fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, 1, RGB_DIVIDER);
+    if (!blit_png_file(28, ORIGINAL_FOOTER_Y + 10, 16, 21,
+                        "/opt/luadraws/appscommon/asset/footer/back.png"))
+        panel_label(0, ORIGINAL_FOOTER_Y + 12, 72, "<", RGB_WHITE, &g_font_title);
+    panel_label(75, ORIGINAL_FOOTER_Y + 12, FB_WIDTH - 78,
+                tr(panel == ORIGINAL_PANEL_KEYPAD ? STR_KEYPAD : STR_GESTURES),
+                RGB_WHITE, &g_font_main);
+}
+
+static bool panel_point(int x, int y) {
+    return x >= 0 && x < FB_WIDTH && y >= UI_CONTENT_Y && y < ORIGINAL_FOOTER_Y;
+}
+
+void ui_original_panel_touch(int x, int y, int dx, int dy, bool is_tap) {
+    original_panel_t panel = ui_original_panel_active();
+    if (panel == ORIGINAL_PANEL_NONE) return;
+    int start_x = x - dx, start_y = y - dy;
+    if (is_tap && x >= 0 && x < 72 && y >= ORIGINAL_FOOTER_Y && y < FB_HEIGHT &&
+        start_x >= 0 && start_x < 72 && start_y >= ORIGINAL_FOOTER_Y && start_y < FB_HEIGHT) {
+        ui_original_panel_close();
+        render_screen();
+        return;
+    }
+    if (!panel_point(x, y) || !panel_point(start_x, start_y)) return;
+    if (panel == ORIGINAL_PANEL_KEYPAD) {
+        if (!is_tap) return;
+        int row = (y - UI_CONTENT_Y) / KEYPAD_ROW_H, col = x / KEYPAD_W;
+        if (row < 4 && col < 3 &&
+            row == (start_y - UI_CONTENT_Y) / KEYPAD_ROW_H && col == start_x / KEYPAD_W)
+            panel_send(row * 3 + col);
+    } else {
+        int slot = ui_original_gesture_slot(dx, dy, is_tap);
+        if (slot >= 0) panel_send(slot);
+    }
+    render_screen();
+}
+
+bool ui_original_panel_key(int code, int value) {
+    original_panel_t panel = ui_original_panel_active();
+    if (panel == ORIGINAL_PANEL_NONE || !value) return false;
+    if (code == 158 || code == 202 || code == 174) {
+        if (value == 1) ui_original_panel_close();
+        render_screen();
+        return true;
+    }
+    if (!g_physical_nav_enabled && g_touch_enabled) return false;
+    int step = 0, count = panel_slots(panel);
+    switch (code) {
+        case 78: case 103: case 105: case 149: step = -1; break;
+        case 74: case 108: case 106: case 203: step = 1; break;
+        case 28: case 352: case 148:
+            if (value == 1) panel_send(s_original_panel_sel);
+            render_screen();
+            return true;
+        default: return false;
+    }
+    for (int j = 0; j < count; j++) {
+        s_original_panel_sel = (s_original_panel_sel + count + step) % count;
+        if (panel_find(panel, s_original_panel_sel, NULL)) break;
     }
     render_screen();
     return true;

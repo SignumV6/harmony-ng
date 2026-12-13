@@ -84,6 +84,8 @@ static const char *original_battery_asset(void) {
 
 static const char *original_header_title(void) {
     if (ui_favorites_active()) return tr(STR_FAVORITES);
+    original_panel_t panel = ui_original_panel_active();
+    if (panel != ORIGINAL_PANEL_NONE) return tr(panel == ORIGINAL_PANEL_KEYPAD ? STR_KEYPAD : STR_GESTURES);
     switch (g_current_view) {
         case VIEW_ACTIVITIES: return tr(STR_ACTIVITIES);
         case VIEW_DEVICES: return tr(STR_COMMANDS);
@@ -342,6 +344,8 @@ void render_frame(void) {
 
         if (ui_favorites_active()) {
             ui_favorites_render();
+        } else if (ui_original_panel_active() != ORIGINAL_PANEL_NONE) {
+            ui_original_panel_render();
         } else {
         switch (g_current_view) {
             case VIEW_ACTIVITIES:
@@ -386,6 +390,8 @@ static const char *screen_name(void) {
     if (ui_charging_page_active()) return "charging";
     if (g_menu_open) return "menu";
     if (ui_favorites_active()) return "favorites";
+    original_panel_t panel = ui_original_panel_active();
+    if (panel != ORIGINAL_PANEL_NONE) return panel == ORIGINAL_PANEL_KEYPAD ? "keypad" : "gestures";
     if (ui_help_active()) return "help";
     if (g_current_view == VIEW_SETTINGS) {
         snprintf(name, sizeof(name), "settings/%d", (int)g_settings_subview);

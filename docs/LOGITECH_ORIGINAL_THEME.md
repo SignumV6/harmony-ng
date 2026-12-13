@@ -1,4 +1,4 @@
-# Logitech Original theme (0.0.7-dev)
+# Logitech Original theme (0.0.8-dev)
 
 Experimental appearance-only starting point for Harmony-NG v3.1.2, targeting the Harmony Ultimate (skin 100). This is not a reproduction of the stock UI yet. The palette uses approximations of the original look; activity geometry and flat device/command row styling now approximate the stock layout; navigation, fonts and gestures are not changed. The theme inherits Classic assets and fonts if available.
 
@@ -63,3 +63,12 @@ The new Original-theme Favorites view uses a three-column grid with up to nine b
 3. Sync the remote, open the active activity's menu and select Favorites. Tap a tile to send the same screen-button ID; swipe to move between pages, or use the footer arrows. Back closes the grid. Physical selection is supported in navigation mode.
 
 This is not yet a full recreation of Logitech favorite channel data, automatic digit sequences, or station database. No guessed digit strings or automatic power changes are sent. The view is invalidated when the activity/config changes, and dispatch is blocked while a config update is pending or the link is lost. Mock regression assertions cover eligibility, closing and invalidation. Build and device tests for this commit are pending.
+
+## 0.0.8-dev — keypad and gesture pad
+
+The Original theme offers a 3 x 4 keypad and a directional gesture pad from the activity menu, if the running activity has matching screen buttons. To configure them, add regular screen buttons in the Hub configuration, using these exact labels and assigning the desired commands on the intended device:
+
+- `Key:0` through `Key:9`, optionally `Key:Clear` and `Key:Enter`.
+- `Swipe:Up`, `Swipe:Down`, `Swipe:Left`, `Swipe:Right`, `Swipe:Tap`.
+
+Sync the remote. Unmapped or duplicate labels stay disabled, and only explicit device-command mappings for the running activity are used. Gestures are dispatched once per completed stroke; ambiguous diagonals, small drags and strokes crossing the footer are ignored. A tap means a stationary touch within the pad. Both views close when the activity/config changes, and dispatch is blocked while sync is pending or the link is lost. No long press, double tap, automatic channel digit sequence or stock gesture import is implemented yet. Layout is an original-inspired approximation, not pixel-verified. Existing Harmony-NG themes and RF protocol are unchanged. Tests cover eligibility, duplicate mapping, classifier and lifecycle; build/device validation for this commit is pending.

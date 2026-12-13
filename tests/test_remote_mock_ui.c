@@ -1071,6 +1071,53 @@ int main(void) {
         printf("[+] Original favorites: context, prefix, action, footer, theme and version guards\n");
     }
 
+    /* Original panels: only unique explicit screen-button mappings are usable.
+       Verify gesture classification, context changes and footer dismissal. */
+    {
+        snprintf(g_theme.name, sizeof(g_theme.name), "logitech-original");
+        g_current_view = VIEW_DEVICES;
+        g_has_hub_config = true;
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "1234");
+        g_rf_button_count = 6;
+        memset(g_rf_buttons, 0, sizeof(g_rf_buttons[0]) * 6);
+        const char *labels[] = { "Key:1", "Key:2", "Key:2", "Swipe:Left", "Swipe:Tap", "Key:3" };
+        for (int j = 0; j < 6; j++) {
+            g_rf_buttons[j].context_type = 1;
+            g_rf_buttons[j].action_type = 1;
+            snprintf(g_rf_buttons[j].context_id, sizeof(g_rf_buttons[j].context_id), "1234");
+            snprintf(g_rf_buttons[j].label, sizeof(g_rf_buttons[j].label), "%s", labels[j]);
+        }
+        g_rf_buttons[4].action_type = 3;
+        snprintf(g_rf_buttons[5].context_id, sizeof(g_rf_buttons[5].context_id), "9999");
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 1);
+        assert(ui_original_panel_count(ORIGINAL_PANEL_GESTURES) == 1);
+        assert(ui_original_gesture_slot(0, -50, false) == 0);
+        assert(ui_original_gesture_slot(-50, 0, false) == 1);
+        assert(ui_original_gesture_slot(3, -4, true) == 2);
+        assert(ui_original_gesture_slot(50, 0, false) == 3);
+        assert(ui_original_gesture_slot(0, 50, false) == 4);
+        assert(ui_original_gesture_slot(50, 50, false) == -1);
+        assert(ui_original_gesture_slot(20, 0, true) == -1);
+        assert(ui_original_gesture_slot(25, 0, false) == -1);
+        ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_KEYPAD);
+        render_frame();
+        ui_original_panel_touch(30, ORIGINAL_FOOTER_Y + 10, 0, 0, true);
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_NONE);
+        ui_original_panel_open(ORIGINAL_PANEL_GESTURES);
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_GESTURES);
+        render_frame();
+        g_config_version++;
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_NONE);
+        ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "9999");
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_NONE);
+        snprintf(g_theme.name, sizeof(g_theme.name), "classic");
+        ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_NONE);
+        printf("[+] Original keypad and gestures: mapping, duplicate, context, stroke and footer checks\n");
+    }
+
     free(g_fb_mem);
     printf("\n[+] ALL HEADLESS REMOTE UI CHECKS PASSED!\n");
     return 0;
