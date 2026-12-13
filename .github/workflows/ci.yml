@@ -115,6 +115,18 @@ jobs:
           mkdir -p build/tmp/remote-root
           build/tmp/remote-render/remote_render render --root build/tmp/remote-root -o build/tmp/activities.png
           test -s build/tmp/activities.png
+      - name: Package Logitech Original USB test build
+        if: ${{ github.repository == 'SignumV6/harmony-ng' && github.head_ref == 'logitech-original' }}
+        run: |
+          python3 tools/remote_render/package_logitech_original.py --out build/tmp/logitech-original-package
+      - name: Upload Logitech Original USB test build
+        if: ${{ github.repository == 'SignumV6/harmony-ng' && github.head_ref == 'logitech-original' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: HarmonyNG-LogitechOriginal-0.1.0-rc1
+          path: build/tmp/logitech-original-package/
+          if-no-files-found: error
+          retention-days: 30
 
   build-hub:
     name: Compile Hub MIPS Binaries
