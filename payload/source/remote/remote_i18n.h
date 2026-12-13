@@ -193,6 +193,8 @@ typedef enum {
     STR_KEYPAD,
     STR_GESTURES,
     STR_GESTURE_TAP,
+    STR_GESTURE_HOLD,
+    STR_ORIGINAL_MAP_MISSING,
 
     STR_COUNT
 } remote_str_id_t;

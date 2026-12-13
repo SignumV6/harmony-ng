@@ -248,6 +248,16 @@ static void fill_polygon(int ox, int oy, const int *pts, int n, uint16_t color) 
 void render_charging_page(void) {
     fb_fill_rect(0, 0, FB_WIDTH, FB_HEIGHT, RGB_BG);
 
+    if (ui_logitech_original() && blit_png_file(60, 94, 120, 88,
+            g_battery_info.percent >= 100 ? "/opt/luadraws/appscommon/asset/notification/charged.png" :
+                                            "/opt/luadraws/appscommon/asset/notification/charging.png")) {
+        const char *title = tr(STR_CHARGING);
+        char pstr[8];
+        snprintf(pstr, sizeof(pstr), "%u%%", (unsigned)g_battery_info.percent);
+        fb_draw_text_aa((FB_WIDTH - fb_text_width_aa(title, &g_font_title)) / 2, 202, title, RGB_WHITE, &g_font_title);
+        fb_draw_text_aa((FB_WIDTH - fb_text_width_aa(pstr, &g_font_main)) / 2, 232, pstr, RGB_WHITE, &g_font_main);
+        return;
+    }
     const int bw = 120, bh = 60, tw = 8, th = 24;
     int bx = (FB_WIDTH - bw - tw) / 2, by = FB_HEIGHT / 2 - 70;
     for (int i = 0; i < 3; i++) fb_draw_rect(bx + i, by + i, bw - 2 * i, bh - 2 * i, RGB_WHITE);

@@ -283,6 +283,9 @@ static bool s_favorites_open;
 static int s_favorites_sel;
 static char s_favorites_context[13];
 static uint8_t s_favorites_version;
+static bool channel_start(const char *label);
+static void channel_cancel(void);
+static bool channel_pending(void);
 
 static const char *favorite_name(const rf_button_t *button) {
     if (button->context_type != 1 || button->action_type != 1 ||
@@ -335,6 +338,7 @@ void ui_favorites_open(void) {
 void ui_favorites_close(void) {
     if (s_favorites_open) g_screen_dirty = true;
     s_favorites_open = false;
+    channel_cancel();
 }
 
 static int favorite_page(void) {
@@ -366,6 +370,13 @@ static void favorite_activate(int n) {
         return;
     }
     s_favorites_sel = n;
+    /* A vertical bar denotes a numeric channel entry, never a direct command.
+       An invalid or incompletely mapped sequence must send nothing. */
+    if (strchr(cmd.label + 4, '|')) {
+        if (!channel_start(cmd.label)) show_notice(tr(STR_ORIGINAL_MAP_MISSING), 2500);
+        return;
+    }
+    channel_cancel();
     rf_send_screen_button_press(cmd.context_id, cmd.btn_index, cmd.label);
 }
 
@@ -393,8 +404,12 @@ void ui_favorites_render(void) {
         /* Only explicit icons. Guessing a channel logo from a name is wrong. */
         bool has_icon = resolve_button_icon_id(button->icon_id, icon, sizeof(icon)) &&
             blit_png_file(x + 8, y + 4, FAV_TILE_W - 16, 48, icon);
+        const char *name = favorite_name(button);
+        if (!name) continue;
+        const char *bar = strchr(name, '|');
+        if (bar && bar[1]) name = bar + 1;
         favorite_center_label(x, y + (has_icon ? 54 : (FAV_TILE_H - g_font_main.height) / 2),
-                              FAV_TILE_W, favorite_name(button), &g_font_main);
+                              FAV_TILE_W, name, &g_font_main);
     }
     fb_clip_reset();
     fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, FB_HEIGHT - ORIGINAL_FOOTER_Y, RGB_HEADER);
@@ -466,16 +481,61 @@ static const char *const keypad_labels[] = {
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "OK"
 };
 static const char *const gesture_map[] = {
-    "Swipe:Up", "Swipe:Left", "Swipe:Tap", "Swipe:Right", "Swipe:Down"
+    "Swipe:Up", "Swipe:Left", "Swipe:Tap", "Swipe:Right", "Swipe:Down",
+    "Swipe:Double", "Swipe:Hold"
 };
 #define KEYPAD_COUNT 12
-#define GESTURE_COUNT 5
+#define GESTURE_COUNT 7
 #define KEYPAD_ROW_H 59
 #define KEYPAD_W (FB_WIDTH / 3)
 static original_panel_t s_original_panel;
 static int s_original_panel_sel;
 static char s_original_panel_context[13];
 static uint8_t s_original_panel_version;
+static uint64_t s_tap_due;
+static int s_tap_x, s_tap_y;
+#define DOUBLE_TAP_MS 300
+#define TAP_HOLD_MS 700
+#define CHANNEL_MAX_STEPS 7
+#define CHANNEL_STEP_MS 350
+static struct {
+    bool active;
+    char context[13];
+    uint8_t version;
+    int count, next;
+    uint64_t due;
+    int slots[CHANNEL_MAX_STEPS];
+    rf_button_t commands[CHANNEL_MAX_STEPS];
+} s_channel;
+
+static bool channel_pending(void) { return s_channel.active; }
+static void channel_cancel(void) { s_channel.active = false; }
+
+void ui_original_cancel_pending(void) {
+    channel_cancel();
+    s_tap_due = 0;
+}
+
+/* Fav:0123|Name or Fav:0123#|Name. '#' appends the explicitly
+   configured Enter command. Keep leading zeroes; cap the sequence. */
+int ui_original_channel_parse(const char *label, int *slots, int capacity) {
+    if (!label || !slots || capacity < 1 || strncmp(label, "Fav:", 4)) return -1;
+    const char *p = label + 4;
+    while (*p == ' ') ++p;
+    int n = 0;
+    while (*p >= '0' && *p <= '9') {
+        if (n >= 6 || n >= capacity) return -1;
+        slots[n++] = *p == '0' ? 10 : *p - '1';
+        ++p;
+    }
+    if (!n) return -1;
+    if (*p == '#') {
+        if (n >= capacity) return -1;
+        slots[n++] = 11;
+        ++p;
+    }
+    return *p == '|' && p[1] ? n : -1;
+}
 
 static int panel_slots(original_panel_t panel) {
     return panel == ORIGINAL_PANEL_KEYPAD ? KEYPAD_COUNT :
@@ -504,6 +564,22 @@ static bool panel_find(original_panel_t panel, int slot, rf_button_t *out) {
     return found;
 }
 
+static bool channel_start(const char *label) {
+    if (channel_pending()) return false;
+    int n = ui_original_channel_parse(label, s_channel.slots, CHANNEL_MAX_STEPS);
+    if (n < 1) return false;
+    for (int j = 0; j < n; ++j)
+        if (!panel_find(ORIGINAL_PANEL_KEYPAD, s_channel.slots[j], &s_channel.commands[j]))
+            return false;
+    snprintf(s_channel.context, sizeof(s_channel.context), "%s", g_active_activity_id);
+    s_channel.version = g_config_version;
+    s_channel.count = n;
+    s_channel.next = 0;
+    s_channel.due = get_monotonic_ms();
+    s_channel.active = true;
+    return true;
+}
+
 int ui_original_panel_count(original_panel_t panel) {
     int count = 0;
     for (int j = 0; j < panel_slots(panel); j++)
@@ -514,6 +590,7 @@ int ui_original_panel_count(original_panel_t panel) {
 void ui_original_panel_close(void) {
     if (s_original_panel != ORIGINAL_PANEL_NONE) g_screen_dirty = true;
     s_original_panel = ORIGINAL_PANEL_NONE;
+    s_tap_due = 0;
 }
 
 original_panel_t ui_original_panel_active(void) {
@@ -566,8 +643,8 @@ static void panel_send(int slot) {
 int ui_original_gesture_slot(int dx, int dy, bool is_tap) {
     if (is_tap) return (abs(dx) <= 12 && abs(dy) <= 12) ? 2 : -1;
     int ax = abs(dx), ay = abs(dy);
-    if (ax >= 38 && ax >= (ay * 3 + 1) / 2) return dx < 0 ? 1 : 3;
-    if (ay >= 38 && ay >= (ax * 3 + 1) / 2) return dy < 0 ? 0 : 4;
+    if (ax >= 60 && ax >= (ay * 3 + 1) / 2) return dx < 0 ? 1 : 3;
+    if (ay >= 60 && ay >= (ax * 3 + 1) / 2) return dy < 0 ? 0 : 4;
     return -1;
 }
 
@@ -584,6 +661,18 @@ static void panel_tile(original_panel_t panel, int slot, int x, int y, int w, in
     bool selected = enabled && s_original_panel_sel == slot &&
                     (g_physical_nav_enabled || !g_touch_enabled);
     if (selected) fb_fill_rect(x + 2, y + 2, w - 4, height - 4, RGB_CARD_SEL);
+    if (panel == ORIGINAL_PANEL_KEYPAD && enabled) {
+        char path[96];
+        char c = slot == 9 ? 'c' : slot == 11 ? 'e' : slot == 10 ? '0' : (char)('1' + slot);
+        snprintf(path, sizeof(path), "/opt/luadraws/appscommon/asset/numpad/%c.png", c);
+        if (blit_png_file(x + (w - 55) / 2, y + (height - 55) / 2, 55, 55, path)) return;
+    }
+    if (panel == ORIGINAL_PANEL_GESTURES && enabled) {
+        static const int images[] = { 1, 2, 3, 4, 5, 7, 6 };
+        char path[96];
+        snprintf(path, sizeof(path), "/opt/luadraws/appscommon/asset/gesture/swipe_%d.png", images[slot]);
+        if (blit_png_file(x + (w - 50) / 2, y + (height - 42) / 2, 50, 42, path)) return;
+    }
     fb_draw_rect(x, y, w, height, RGB_DIVIDER);
     panel_label(x, y + (height - g_font_title.height) / 2, w, label,
                 enabled ? RGB_WHITE : RGB_TEXT_MUTED, &g_font_title);
@@ -594,12 +683,16 @@ void ui_original_panel_render(void) {
     if (panel == ORIGINAL_PANEL_NONE) return;
     fb_clip_rows(UI_CONTENT_Y, ORIGINAL_FOOTER_Y);
     if (panel == ORIGINAL_PANEL_KEYPAD) {
+        blit_png_file(0, UI_CONTENT_Y, FB_WIDTH, ORIGINAL_FOOTER_Y - UI_CONTENT_Y,
+                      "/opt/luadraws/appscommon/asset/numpad/numpad_outline.png");
         for (int j = 0; j < KEYPAD_COUNT; j++)
             panel_tile(panel, j, j % 3 * KEYPAD_W, UI_CONTENT_Y + j / 3 * KEYPAD_ROW_H,
                        KEYPAD_W, KEYPAD_ROW_H, keypad_labels[j]);
     } else {
         /* One open gesture pad; the five labels indicate assigned directions,
            not buttons that trigger commands when swiped across. */
+        blit_png_file(0, 0, FB_WIDTH, FB_HEIGHT,
+                      "/opt/luadraws/appscommon/asset/gesture/gesture_bg.png");
         const int cy = UI_CONTENT_Y + (ORIGINAL_FOOTER_Y - UI_CONTENT_Y) / 2;
         const int w = FB_WIDTH / 3, cell_h = 58;
         panel_tile(panel, 0, w, UI_CONTENT_Y + 12, w, cell_h, "^");
@@ -607,6 +700,8 @@ void ui_original_panel_render(void) {
         panel_tile(panel, 2, w, cy - cell_h / 2, w, cell_h, tr(STR_GESTURE_TAP));
         panel_tile(panel, 3, w * 2, cy - cell_h / 2, w, cell_h, ">");
         panel_tile(panel, 4, w, ORIGINAL_FOOTER_Y - cell_h - 12, w, cell_h, "v");
+        if (panel_find(panel, 5, NULL)) panel_tile(panel, 5, 0, ORIGINAL_FOOTER_Y - cell_h - 12, w, cell_h, "2x");
+        if (panel_find(panel, 6, NULL)) panel_tile(panel, 6, 2*w, ORIGINAL_FOOTER_Y - cell_h - 12, w, cell_h, tr(STR_GESTURE_HOLD));
     }
     fb_clip_reset();
     fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, FB_HEIGHT - ORIGINAL_FOOTER_Y, RGB_HEADER);
@@ -642,7 +737,26 @@ void ui_original_panel_touch(int x, int y, int dx, int dy, bool is_tap) {
             panel_send(row * 3 + col);
     } else {
         int slot = ui_original_gesture_slot(dx, dy, is_tap);
-        if (slot >= 0) panel_send(slot);
+        uint64_t now = get_monotonic_ms();
+        uint64_t held = now >= g_touch_down_ms ? now - g_touch_down_ms : 0;
+        if (slot == 2 && held >= TAP_HOLD_MS) {
+            s_tap_due = 0;
+            panel_send(6);
+        } else if (slot == 2 && panel_find(panel, 5, NULL)) {
+            if (s_tap_due && now <= s_tap_due && abs(x - s_tap_x) <= 25 && abs(y - s_tap_y) <= 25) {
+                s_tap_due = 0;
+                panel_send(5);
+            } else {
+                s_tap_x = x;
+                s_tap_y = y;
+                s_tap_due = now + DOUBLE_TAP_MS;
+            }
+        } else if (slot >= 0) {
+            s_tap_due = 0;
+            panel_send(slot);
+        } else {
+            s_tap_due = 0;
+        }
     }
     render_screen();
 }
@@ -672,4 +786,43 @@ bool ui_original_panel_key(int code, int value) {
     }
     render_screen();
     return true;
+}
+
+/* Called from the main loop, not the renderer or RF thread. Never sleep
+   between digits: the watchdog, link and input processing stay responsive. */
+void ui_original_tick(uint64_t now) {
+    if (!g_screen_on || !g_touch_enabled || !g_rf_link_connected ||
+        g_is_syncing_config || g_is_switching_activity || g_is_ota_updating ||
+        g_update_config_available ||
+        (g_hub_config_version && g_hub_config_version != g_config_version) ||
+        g_menu_open || ui_help_active() || ui_charging_page_active() ||
+        g_link_panel_open || g_key_hint_pending) {
+        ui_original_cancel_pending();
+        return;
+    }
+    if (s_tap_due && (ui_original_panel_active() != ORIGINAL_PANEL_GESTURES)) s_tap_due = 0;
+    if (s_tap_due && now >= s_tap_due) {
+        s_tap_due = 0;
+        panel_send(2);
+    }
+    if (!channel_pending()) return;
+    if (!ui_favorites_active() || s_channel.version != g_config_version ||
+        strcmp(s_channel.context, g_active_activity_id) != 0) {
+        channel_cancel();
+        return;
+    }
+    if (now < s_channel.due) return;
+    int n = s_channel.next;
+    rf_button_t current;
+    if (!panel_find(ORIGINAL_PANEL_KEYPAD, s_channel.slots[n], &current) ||
+        current.btn_index != s_channel.commands[n].btn_index ||
+        strcmp(current.label, s_channel.commands[n].label) ||
+        strcmp(current.context_id, s_channel.context)) {
+        channel_cancel();
+        return;
+    }
+    rf_send_screen_button_press(current.context_id, current.btn_index, current.label);
+    s_channel.next++;
+    if (s_channel.next >= s_channel.count) channel_cancel();
+    else s_channel.due = now + CHANNEL_STEP_MS;
 }

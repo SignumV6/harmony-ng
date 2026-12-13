@@ -265,6 +265,7 @@ void handle_screen_touch_tap(int x, int y) {
     }
 
     if (ui_favorites_active() && y < FB_HEIGHT) {
+        ui_original_cancel_pending();
         ui_favorites_touch(x, y, dx, dy, is_tap);
         return;
     }
@@ -343,6 +344,7 @@ void handle_screen_touch_tap(int x, int y) {
      * (handle_navigation_key()) */
     if (y >= FB_HEIGHT) {
         if (!g_cap_buttons_enabled) return;
+        ui_original_cancel_pending();
         ui_favorites_close();
         ui_original_panel_close();
         remote_haptic_tap();

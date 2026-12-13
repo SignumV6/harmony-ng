@@ -638,6 +638,7 @@ int main(int argc, char **argv) {
         }
 
         ui_help_tick(now_ms);
+        ui_original_tick(now_ms);
         remote_stream_tick(now_ms);
 
         if (g_confirm_pending_idx >= 0 && now_ms >= g_confirm_pending_deadline_ms) {
@@ -819,7 +820,10 @@ int main(int argc, char **argv) {
                         key_set_swallowed(ev.code, true);
                         continue;
                     }
-                    if (ev.value == 1) ui_link_panel_dismiss(); /* the key still acts */
+                    if (ev.value == 1) {
+                        ui_original_cancel_pending();
+                        ui_link_panel_dismiss(); /* the key still acts */
+                    }
                     /* The open menu takes the D-pad, OK and Back; releases pass through */
                     if (g_menu_open && ev.value != 0 && ui_menu_handle_key(ev.code)) continue;
                     /* Help takes the D-pad, OK and Back; other keys, such as volume, still act */

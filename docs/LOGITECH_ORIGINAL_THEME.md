@@ -1,4 +1,4 @@
-# Logitech Original theme (0.0.8-dev)
+# Logitech Original theme (0.0.9-dev)
 
 Experimental appearance-only starting point for Harmony-NG v3.1.2, targeting the Harmony Ultimate (skin 100). This is not a reproduction of the stock UI yet. The palette uses approximations of the original look; activity geometry and flat device/command row styling now approximate the stock layout; navigation, fonts and gestures are not changed. The theme inherits Classic assets and fonts if available.
 
@@ -72,3 +72,9 @@ The Original theme offers a 3 x 4 keypad and a directional gesture pad from the 
 - `Swipe:Up`, `Swipe:Down`, `Swipe:Left`, `Swipe:Right`, `Swipe:Tap`.
 
 Sync the remote. Unmapped or duplicate labels stay disabled, and only explicit device-command mappings for the running activity are used. Gestures are dispatched once per completed stroke; ambiguous diagonals, small drags and strokes crossing the footer are ignored. A tap means a stationary touch within the pad. Both views close when the activity/config changes, and dispatch is blocked while sync is pending or the link is lost. No long press, double tap, automatic channel digit sequence or stock gesture import is implemented yet. Layout is an original-inspired approximation, not pixel-verified. Existing Harmony-NG themes and RF protocol are unchanged. Tests cover eligibility, duplicate mapping, classifier and lifecycle; build/device validation for this commit is pending.
+
+## 0.0.9-dev — local assets and numeric channels
+
+Original keypad/gesture/charging/footer graphics are loaded from the remote's existing stock asset tree, with drawn fallbacks. Help uses the stock help icon; the existing interactive repair protocol is preserved. Gesture threshold is 60 px; optional `Swipe:Double` and `Swipe:Hold` screen mappings implement a 300 ms double-tap window and a 700 ms stationary hold (dispatch on release, not repeated swipe-hold). No stock gesture import or exact animation timing yet.
+
+For numeric channel selection, first configure all needed `Key:N` buttons in the active activity as explicit commands on the correct TV/receiver. Then label a favorite button `Fav:0123|ARD` or `Fav:0123#|ARD` (the latter appends the explicitly mapped `Key:Enter`). Maximum six digits and the existing 15-byte label limit apply. The favorite's own command is NOT sent for this format; its custom icon is still used. All digits must have unique valid mappings before any command is sent. The remote sends the mapped commands in order, 350 ms apart, without blocking the main loop. A link/config/activity/view change or new input cancels remaining commands; device-specific delays and full original favorite data import are not yet supported. In-flight commands cannot be recalled. No Hub changes required. Regression tests cover syntax and existing gesture/mapping boundaries; CI and hardware tests pending.

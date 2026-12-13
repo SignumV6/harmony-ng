@@ -299,6 +299,10 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Gestures", "Gesten", "Gestes", "Gebaren", "Gestos", "Gesti" },
     /* STR_GESTURE_TAP */
     { "Tap", "Tippen", "Toucher", "Tik", "Toque", "Tocco" },
+    /* STR_GESTURE_HOLD */
+    { "Hold", "Halten", "Maintenir", "Vasthouden", "Mantener", "Tieni" },
+    /* STR_ORIGINAL_MAP_MISSING */
+    { "Check button mapping", "Tastenbelegung pruefen", "Verifier les touches", "Controleer toetsen", "Comprobar teclas", "Controlla tasti" },
 };
 
 const char *tr_lang(remote_str_id_t id, remote_lang_t lang) {

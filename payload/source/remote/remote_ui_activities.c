@@ -357,7 +357,9 @@ bool ui_original_footer_visible(void) {
 }
 
 void render_original_footer(void) {
-    fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, 45, RGB_HEADER);
+    if (!blit_png_file(0, ORIGINAL_FOOTER_Y, FB_WIDTH, 45,
+                        "/opt/luadraws/appscommon/asset/footer/toolbarBG.png"))
+        fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, 45, RGB_HEADER);
     fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, 1, RGB_DIVIDER);
     bool home = g_current_view == VIEW_ACTIVITIES;
     const char *left = home ? "/opt/luadraws/appscommon/asset/footer/flip.png"
