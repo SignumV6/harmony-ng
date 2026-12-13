@@ -20,8 +20,10 @@ static int menu_items(menu_item_t *out) {
     int n = 0;
     if (g_active_activity_id[0] && strcmp(g_active_activity_id, "-1") != 0) out[n++] = MENU_HELP;
     if (ui_logitech_original() && g_current_view == VIEW_DEVICES) {
-        if (ui_favorites_count() > 0) out[n++] = MENU_FAVORITES;
-        if (ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) > 0) out[n++] = MENU_KEYPAD;
+        if (g_active_activity_id[0] && strcmp(g_active_activity_id, "-1") != 0) {
+            out[n++] = MENU_FAVORITES;
+            out[n++] = MENU_KEYPAD;
+        }
         if (ui_original_panel_count(ORIGINAL_PANEL_GESTURES) > 0) out[n++] = MENU_GESTURES;
     }
     out[n++] = MENU_SETTINGS;

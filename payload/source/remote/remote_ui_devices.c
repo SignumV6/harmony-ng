@@ -327,14 +327,15 @@ bool ui_favorites_active(void) {
     if (s_favorites_open && (!ui_logitech_original() || g_current_view != VIEW_DEVICES ||
         strcmp(s_favorites_context, g_active_activity_id) != 0 ||
         s_favorites_version != g_config_version || g_is_syncing_config ||
-        g_is_switching_activity || g_is_ota_updating || !ui_favorites_count()))
+        g_is_switching_activity || g_is_ota_updating))
         s_favorites_open = false;
     return s_favorites_open;
 }
 
 void ui_favorites_open(void) {
     if (!ui_logitech_original() || g_current_view != VIEW_DEVICES ||
-        !ui_favorites_count() || g_is_syncing_config || g_is_switching_activity || g_is_ota_updating) return;
+        !g_has_hub_config || !g_active_activity_id[0] || strcmp(g_active_activity_id, "-1") == 0 ||
+        g_is_syncing_config || g_is_switching_activity || g_is_ota_updating) return;
     ui_original_panel_close();
     list_scroll_cancel();
     snprintf(s_favorites_context, sizeof(s_favorites_context), "%s", g_active_activity_id);
@@ -399,6 +400,10 @@ static void favorite_center_label(int x, int y, int w, const char *label, const 
 void ui_favorites_render(void) {
     int page = favorite_page(), count = ui_favorites_count();
     fb_clip_rows(UI_CONTENT_Y, ORIGINAL_FOOTER_Y);
+    if (!count) {
+        favorite_center_label(0, UI_CONTENT_Y + 38, FB_WIDTH, tr(STR_FAVORITES), &g_font_title);
+        favorite_center_label(0, UI_CONTENT_Y + 72, FB_WIDTH, tr(STR_CONFIGURE_IN_WEBUI), &g_font_main);
+    }
     for (int tile = 0; tile < FAV_PER_PAGE; tile++) {
         int n = page * FAV_PER_PAGE + tile;
         const rf_button_t *button = favorite_at(n);
@@ -429,7 +434,7 @@ void ui_favorites_render(void) {
         favorite_center_label(0, ORIGINAL_FOOTER_Y + 12, 72, "<", &g_font_title);
     if (page > 0) favorite_center_label(72, ORIGINAL_FOOTER_Y + 12, 45, "<", &g_font_title);
     char pages[16];
-    snprintf(pages, sizeof(pages), "%d/%d", page + 1, (count + FAV_PER_PAGE - 1) / FAV_PER_PAGE);
+    snprintf(pages, sizeof(pages), "%d/%d", count ? page + 1 : 0, (count + FAV_PER_PAGE - 1) / FAV_PER_PAGE);
     favorite_center_label(117, ORIGINAL_FOOTER_Y + 14, 53, pages, &g_font_main);
     if ((page + 1) * FAV_PER_PAGE < count)
         favorite_center_label(170, ORIGINAL_FOOTER_Y + 12, 70, ">", &g_font_title);
@@ -466,6 +471,7 @@ bool ui_favorites_key(int code, int value) {
     }
     if (!g_physical_nav_enabled && g_touch_enabled) return false;
     int count = ui_favorites_count();
+    if (!count) return false;
     switch (code) {
         case 78: case 103: s_favorites_sel = (s_favorites_sel + count - 1) % count; break;
         case 74: case 108: s_favorites_sel = (s_favorites_sel + 1) % count; break;
@@ -559,21 +565,83 @@ static const char *panel_mapping(original_panel_t panel, int slot) {
     return panel == ORIGINAL_PANEL_KEYPAD ? keypad_map[slot] : gesture_map[slot];
 }
 
+/* Find an explicit mapping first; exact digit labels on existing screen
+ * buttons are also accepted, but ambiguous duplicates are never sent. */
 static bool panel_find(original_panel_t panel, int slot, rf_button_t *out) {
     const char *label = panel_mapping(panel, slot);
     if (!label || !g_has_hub_config || !g_active_activity_id[0] ||
         strcmp(g_active_activity_id, "-1") == 0) return false;
-    bool found = false;
-    for (int j = 0; j < g_rf_button_count && j < MAX_RF_BUTTONS; j++) {
-        const rf_button_t *button = &g_rf_buttons[j];
-        if (button->context_type != 1 || button->action_type != 1 ||
-            strcmp(button->context_id, g_active_activity_id) != 0 ||
-            strcmp(button->label, label) != 0) continue;
-        if (found) return false;
-        found = true;
-        if (out) *out = *button;
+    int passes = panel == ORIGINAL_PANEL_KEYPAD && slot != 9 && slot != 11 ? 2 : 1;
+    for (int pass = 0; pass < passes; pass++) {
+        const char *wanted = pass == 0 ? label : keypad_labels[slot];
+        bool found = false;
+        for (int j = 0; j < g_rf_button_count && j < MAX_RF_BUTTONS; j++) {
+            const rf_button_t *button = &g_rf_buttons[j];
+            if (button->context_type != 1 || button->action_type != 1 ||
+                strcmp(button->context_id, g_active_activity_id) != 0 ||
+                strcmp(button->label, wanted) != 0) continue;
+            if (found) return false;
+            found = true;
+            if (out) *out = *button;
+        }
+        if (found) return true;
     }
+    return false;
+}
+
+/* If there are no screen digit mappings, discover a single activity device
+ * with a complete 0..9 command set. Never select between two receivers/TVs
+ * implicitly, or mix screen mappings with another device's commands. */
+static int keypad_device(void) {
+    const rf_activity_t *act = rf_activity_by_id(g_active_activity_id);
+    if (!g_has_hub_config || !act) return -1;
+    for (int j = 0; j < g_rf_button_count && j < MAX_RF_BUTTONS; j++) {
+        const rf_button_t *b = &g_rf_buttons[j];
+        if (b->context_type != 1 || b->action_type != 1 ||
+            strcmp(b->context_id, g_active_activity_id)) continue;
+        const char *p = b->label;
+        if (!strncmp(p, "Key:", 4)) p += 4;
+        if (p[0] >= '0' && p[0] <= '9' && !p[1]) return -1;
+    }
+    int selected = -1;
+    for (int j = 0; j < act->dev_count && j < MAX_RF_DEVICES; j++) {
+        int dev = act->devs[j];
+        if (dev >= g_rf_device_count || !g_rf_devices[dev].id[0] ||
+            strnlen(g_rf_devices[dev].id, sizeof(g_rf_devices[dev].id)) > 4) continue;
+        unsigned digits = 0, duplicates = 0;
+        for (int k = 0; k < g_rf_dev_cmd_count && k < MAX_RF_DEV_CMDS; k++) {
+            const rf_dev_cmd_t *c = &g_rf_dev_cmds[k];
+            if (c->dev_idx != dev || c->name[0] < '0' || c->name[0] > '9' || c->name[1]) continue;
+            unsigned bit = 1u << (c->name[0] - '0');
+            duplicates |= digits & bit;
+            digits |= bit;
+        }
+        if (digits != 0x3ff || duplicates) continue;
+        if (selected >= 0 && selected != dev) return -1;
+        selected = dev;
+    }
+    return selected;
+}
+
+static const rf_dev_cmd_t *keypad_direct(int slot, int *dev_out) {
+    if (slot < 0 || slot >= KEYPAD_COUNT) return NULL;
+    int dev = keypad_device();
+    if (dev < 0) return NULL;
+    const char *name = slot == 9 ? "Clear" : slot == 11 ? "Enter" : keypad_labels[slot];
+    const rf_dev_cmd_t *found = NULL;
+    for (int k = 0; k < g_rf_dev_cmd_count && k < MAX_RF_DEV_CMDS; k++) {
+        const rf_dev_cmd_t *c = &g_rf_dev_cmds[k];
+        if (c->dev_idx != dev || strcmp(c->name, name)) continue;
+        if (found) return NULL;
+        found = c;
+    }
+    if (found && dev_out) *dev_out = dev;
     return found;
+}
+
+static bool panel_available(original_panel_t panel, int slot) {
+    return panel_find(panel, slot, NULL) ||
+           (panel == ORIGINAL_PANEL_KEYPAD && keypad_direct(slot, NULL));
 }
 
 static bool channel_start(const char *label) {
@@ -595,7 +663,7 @@ static bool channel_start(const char *label) {
 int ui_original_panel_count(original_panel_t panel) {
     int count = 0;
     for (int j = 0; j < panel_slots(panel); j++)
-        if (panel_find(panel, j, NULL)) count++;
+        if (panel_available(panel, j)) count++;
     return count;
 }
 
@@ -611,14 +679,15 @@ original_panel_t ui_original_panel_active(void) {
          strcmp(s_original_panel_context, g_active_activity_id) != 0 ||
          s_original_panel_version != g_config_version || g_is_syncing_config ||
          g_is_switching_activity || g_is_ota_updating ||
-         !ui_original_panel_count(s_original_panel)))
+         (s_original_panel != ORIGINAL_PANEL_KEYPAD && !ui_original_panel_count(s_original_panel))))
         ui_original_panel_close();
     return s_original_panel;
 }
 
 void ui_original_panel_open(original_panel_t panel) {
     if (!ui_logitech_original() || g_current_view != VIEW_DEVICES ||
-        !ui_original_panel_count(panel) || g_is_syncing_config ||
+        !g_has_hub_config || !g_active_activity_id[0] || strcmp(g_active_activity_id, "-1") == 0 ||
+        (panel != ORIGINAL_PANEL_KEYPAD && !ui_original_panel_count(panel)) || g_is_syncing_config ||
         g_is_switching_activity || g_is_ota_updating) return;
     ui_favorites_close();
     list_scroll_cancel();
@@ -627,14 +696,20 @@ void ui_original_panel_open(original_panel_t panel) {
     s_original_panel = panel;
     s_original_panel_sel = 0;
     while (s_original_panel_sel < panel_slots(panel) - 1 &&
-           !panel_find(panel, s_original_panel_sel, NULL)) s_original_panel_sel++;
+           !panel_available(panel, s_original_panel_sel)) s_original_panel_sel++;
     g_screen_dirty = true;
 }
 
 static void panel_send(int slot) {
     original_panel_t panel = ui_original_panel_active();
     rf_button_t button;
-    if (!panel_find(panel, slot, &button)) return;
+    bool screen = panel_find(panel, slot, &button);
+    int dev = -1;
+    const rf_dev_cmd_t *direct = !screen && panel == ORIGINAL_PANEL_KEYPAD ? keypad_direct(slot, &dev) : NULL;
+    if (!screen && !direct) {
+        show_notice(tr(STR_ORIGINAL_MAP_MISSING), 2500);
+        return;
+    }
     if (!g_rf_link_connected) {
         show_notice(tr(STR_NOTICE_HUB_NOT_CONNECTED), 2500);
         return;
@@ -644,10 +719,22 @@ static void panel_send(int slot) {
         show_notice(tr(STR_NOTICE_SYNCING), 2500);
         return;
     }
-    if (ui_original_panel_active() != panel ||
-        strcmp(button.context_id, g_active_activity_id) != 0) return;
+    if (ui_original_panel_active() != panel) return;
     s_original_panel_sel = slot;
-    rf_send_screen_button_press(button.context_id, button.btn_index, button.label);
+    if (screen) {
+        if (strcmp(button.context_id, g_active_activity_id)) return;
+        rf_send_screen_button_press(button.context_id, button.btn_index, button.label);
+    } else {
+        /* Same command-index RF request as the existing device browser. */
+        if (g_rf_fd < 0 || dev < 0 || dev >= g_rf_device_count) return;
+        uint8_t payload[25] = {0};
+        memcpy(payload, g_rf_devices[dev].id, strnlen(g_rf_devices[dev].id, 4));
+        payload[4] = direct->cmd_idx;
+        memcpy(payload + 5, direct->name, strnlen(direct->name, 20));
+        rf_frame_t f;
+        rf_build_frame(&f, g_remote_slot, RF_MSG_DEVICE_CMD_INDEX, ++g_tx_seq, 0, payload, sizeof(payload));
+        rf_send_frame(&f);
+    }
 }
 
 /* Classify one completed stroke only. A diagonal or short drag is ignored.
@@ -669,7 +756,7 @@ static void panel_label(int x, int y, int w, const char *label,
 
 static void panel_tile(original_panel_t panel, int slot, int x, int y, int w, int height,
                        const char *label) {
-    bool enabled = panel_find(panel, slot, NULL);
+    bool enabled = panel_available(panel, slot);
     bool selected = enabled && s_original_panel_sel == slot &&
                     (g_physical_nav_enabled || !g_touch_enabled);
     if (selected) fb_fill_rect(x + 2, y + 2, w - 4, height - 4, RGB_CARD_SEL);
@@ -794,7 +881,7 @@ bool ui_original_panel_key(int code, int value) {
     }
     for (int j = 0; j < count; j++) {
         s_original_panel_sel = (s_original_panel_sel + count + step) % count;
-        if (panel_find(panel, s_original_panel_sel, NULL)) break;
+        if (panel_available(panel, s_original_panel_sel)) break;
     }
     render_screen();
     return true;

@@ -1068,7 +1068,14 @@ int main(void) {
         snprintf(g_theme.name, sizeof(g_theme.name), "classic");
         ui_favorites_open();
         assert(!ui_favorites_active());
-        printf("[+] Original favorites: context, prefix, action, footer, theme and version guards\n");
+        snprintf(g_theme.name, sizeof(g_theme.name), "logitech-original");
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "1234");
+        g_rf_button_count = 0;
+        ui_favorites_open();
+        assert(ui_favorites_active() && ui_favorites_count() == 0);
+        render_frame();
+        ui_favorites_close();
+        printf("[+] Original favorites: context, prefix, action, footer, empty view, theme and version guards\n");
     }
 
     /* Original panels: only unique explicit screen-button mappings are usable.
@@ -1122,7 +1129,35 @@ int main(void) {
         snprintf(g_theme.name, sizeof(g_theme.name), "classic");
         ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
         assert(ui_original_panel_active() == ORIGINAL_PANEL_NONE);
-        printf("[+] Original keypad and gestures: mapping, duplicate, context, stroke and footer checks\n");
+        snprintf(g_theme.name, sizeof(g_theme.name), "logitech-original");
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "1234");
+        g_rf_button_count = 1;
+        snprintf(g_rf_buttons[0].label, sizeof(g_rf_buttons[0].label), "1");
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 1);
+        g_rf_button_count = 0;
+        g_rf_activity_count = 1;
+        memset(&g_rf_activities[0], 0, sizeof(g_rf_activities[0]));
+        snprintf(g_rf_activities[0].id, sizeof(g_rf_activities[0].id), "1234");
+        g_rf_activities[0].dev_count = 1;
+        g_rf_activities[0].devs[0] = 0;
+        g_rf_device_count = 2;
+        snprintf(g_rf_devices[0].id, sizeof(g_rf_devices[0].id), "7");
+        snprintf(g_rf_devices[1].id, sizeof(g_rf_devices[1].id), "8");
+        g_rf_dev_cmd_count = 20;
+        memset(g_rf_dev_cmds, 0, sizeof(g_rf_dev_cmds[0]) * 20);
+        for (int j = 0; j < 20; j++) {
+            g_rf_dev_cmds[j].dev_idx = j / 10;
+            g_rf_dev_cmds[j].cmd_idx = j % 10;
+            snprintf(g_rf_dev_cmds[j].name, sizeof(g_rf_dev_cmds[j].name), "%d", j % 10);
+        }
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 10);
+        g_rf_activities[0].dev_count = 2;
+        g_rf_activities[0].devs[1] = 1;
+        assert(ui_original_panel_count(ORIGINAL_PANEL_KEYPAD) == 0);
+        ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
+        assert(ui_original_panel_active() == ORIGINAL_PANEL_KEYPAD);
+        ui_original_panel_close();
+        printf("[+] Original keypad and gestures: mapping, duplicate, context, stroke, footer and safe numeric fallback\n");
     }
 
     free(g_fb_mem);
