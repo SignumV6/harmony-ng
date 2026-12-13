@@ -259,6 +259,11 @@ void handle_screen_touch_tap(int x, int y) {
         return;
     }
 
+    if (ui_favorites_active() && y < FB_HEIGHT) {
+        ui_favorites_touch(x, y, dx, dy, is_tap);
+        return;
+    }
+
     if (is_tap && y < UI_CONTENT_Y) {
         header_layout_t l;
         pthread_mutex_lock(&g_render_mutex); /* measures text with the theme fonts, which a theme change frees */
@@ -333,6 +338,7 @@ void handle_screen_touch_tap(int x, int y) {
      * (handle_navigation_key()) */
     if (y >= FB_HEIGHT) {
         if (!g_cap_buttons_enabled) return;
+        ui_favorites_close();
         remote_haptic_tap();
         g_confirm_pending_rf_code = 0;
         if (!is_remote_paired()) {
@@ -442,6 +448,8 @@ void handle_screen_touch_tap(int x, int y) {
 }
 
 void handle_navigation_key(int code, int value) {
+    if (value == 1 && (code == 102 || code == 364) && g_cap_buttons_enabled) ui_favorites_close();
+    if (ui_favorites_key(code, value)) return;
     if (value == 1 && g_cap_buttons_enabled && (code == 102 || code == 364)) remote_haptic_tap();
     if (value == 1) ui_help_close(); /* the Activities and Devices keys leave Help */
     if (code == 364 && value == 0) {

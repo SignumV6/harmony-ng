@@ -271,3 +271,185 @@ void render_list_scrollbar(void) {
     if (scroll > max) scroll = max;
     fb_fill_rect(FB_WIDTH - 5, g.y + (track - thumb) * scroll / max, 3, thumb, RGB_TEXT_MUTED);
 }
+
+/* Favorites use existing synchronized screen-button IDs, never guessed channel
+   digits. A label beginning "Fav:" opts into this view; only command mappings
+   of the running activity are eligible. No RF protocol or Hub change. */
+#define FAV_COLS 3
+#define FAV_TILE_H 78
+#define FAV_PER_PAGE 9
+#define FAV_TILE_W (FB_WIDTH / FAV_COLS)
+static bool s_favorites_open;
+static int s_favorites_sel;
+static char s_favorites_context[13];
+static uint8_t s_favorites_version;
+
+static const char *favorite_name(const rf_button_t *button) {
+    if (button->context_type != 1 || button->action_type != 1 ||
+        strcmp(button->context_id, g_active_activity_id) != 0 ||
+        strncmp(button->label, "Fav:", 4) != 0) return NULL;
+    const char *name = button->label + 4;
+    while (*name == ' ') name++;
+    return *name ? name : NULL;
+}
+
+static const rf_button_t *favorite_at(int n) {
+    if (!g_has_hub_config || n < 0 || !g_active_activity_id[0] ||
+        strcmp(g_active_activity_id, "-1") == 0) return NULL;
+    for (int j = 0; j < g_rf_button_count && j < MAX_RF_BUTTONS; j++) {
+        const rf_button_t *button = &g_rf_buttons[j];
+        if (favorite_name(button) && n-- == 0) return button;
+    }
+    return NULL;
+}
+
+int ui_favorites_count(void) {
+    if (!g_has_hub_config || !g_active_activity_id[0] || strcmp(g_active_activity_id, "-1") == 0) return 0;
+    int count = 0;
+    for (int j = 0; j < g_rf_button_count && j < MAX_RF_BUTTONS; j++)
+        if (favorite_name(&g_rf_buttons[j])) count++;
+    return count;
+}
+
+bool ui_favorites_active(void) {
+    if (s_favorites_open && (!ui_logitech_original() || g_current_view != VIEW_DEVICES ||
+        strcmp(s_favorites_context, g_active_activity_id) != 0 ||
+        s_favorites_version != g_config_version || g_is_syncing_config ||
+        g_is_switching_activity || g_is_ota_updating || !ui_favorites_count()))
+        s_favorites_open = false;
+    return s_favorites_open;
+}
+
+void ui_favorites_open(void) {
+    if (!ui_logitech_original() || g_current_view != VIEW_DEVICES ||
+        !ui_favorites_count() || g_is_syncing_config || g_is_switching_activity || g_is_ota_updating) return;
+    list_scroll_cancel();
+    snprintf(s_favorites_context, sizeof(s_favorites_context), "%s", g_active_activity_id);
+    s_favorites_version = g_config_version;
+    s_favorites_sel = 0;
+    s_favorites_open = true;
+    g_screen_dirty = true;
+}
+
+void ui_favorites_close(void) {
+    if (s_favorites_open) g_screen_dirty = true;
+    s_favorites_open = false;
+}
+
+static int favorite_page(void) {
+    int count = ui_favorites_count();
+    if (s_favorites_sel >= count) s_favorites_sel = count > 0 ? count - 1 : 0;
+    return s_favorites_sel / FAV_PER_PAGE;
+}
+
+static void favorite_page_move(int delta) {
+    int page = favorite_page() + delta;
+    int count = ui_favorites_count();
+    if (page >= 0 && page * FAV_PER_PAGE < count) s_favorites_sel = page * FAV_PER_PAGE;
+}
+
+static void favorite_activate(int n) {
+    if (!ui_favorites_active()) return;
+    const rf_button_t *button = favorite_at(n);
+    if (!button) return;
+    /* Copy the synchronized record before using it. Do not send if a config
+       refresh is already pending or the running activity changed. */
+    rf_button_t cmd = *button;
+    if (!favorite_name(&cmd) || !ui_favorites_active()) return;
+    if (!g_rf_link_connected) {
+        show_notice(tr(STR_NOTICE_HUB_NOT_CONNECTED), 2500);
+        return;
+    }
+    if (g_update_config_available || g_is_syncing_config) {
+        show_notice(tr(STR_NOTICE_SYNCING), 2500);
+        return;
+    }
+    s_favorites_sel = n;
+    rf_send_screen_button_press(cmd.context_id, cmd.btn_index, cmd.label);
+}
+
+static void favorite_center_label(int x, int y, int w, const char *label, const font_aa_t *font) {
+    char fit[32];
+    fb_fit_text_aa(fit, sizeof(fit), label, font, w - 4);
+    fb_draw_text_aa(x + (w - fb_text_width_aa(fit, font)) / 2, y, fit, RGB_WHITE, font);
+}
+
+void ui_favorites_render(void) {
+    int page = favorite_page(), count = ui_favorites_count();
+    fb_clip_rows(UI_CONTENT_Y, ORIGINAL_FOOTER_Y);
+    for (int tile = 0; tile < FAV_PER_PAGE; tile++) {
+        int n = page * FAV_PER_PAGE + tile;
+        const rf_button_t *button = favorite_at(n);
+        if (!button) break;
+        int x = (tile % FAV_COLS) * FAV_TILE_W;
+        int y = UI_CONTENT_Y + (tile / FAV_COLS) * FAV_TILE_H;
+        bool selected = n == s_favorites_sel && (g_physical_nav_enabled || !g_touch_enabled);
+        if (selected) fb_fill_rect(x + 1, y + 1, FAV_TILE_W - 2, FAV_TILE_H - 2, RGB_CARD_SEL);
+        if (!blit_png_file(x, y, FAV_TILE_W, FAV_TILE_H,
+                           "/opt/luadraws/appscommon/asset/favlinev.png"))
+            fb_draw_rect(x, y, FAV_TILE_W, FAV_TILE_H, RGB_DIVIDER);
+        char icon[128];
+        /* Only explicit icons. Guessing a channel logo from a name is wrong. */
+        bool has_icon = resolve_button_icon_id(button->icon_id, icon, sizeof(icon)) &&
+            blit_png_file(x + 8, y + 4, FAV_TILE_W - 16, 48, icon);
+        favorite_center_label(x, y + (has_icon ? 54 : (FAV_TILE_H - g_font_main.height) / 2),
+                              FAV_TILE_W, favorite_name(button), &g_font_main);
+    }
+    fb_clip_reset();
+    fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, FB_HEIGHT - ORIGINAL_FOOTER_Y, RGB_HEADER);
+    fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, 1, RGB_DIVIDER);
+    if (!blit_png_file(28, ORIGINAL_FOOTER_Y + 10, 16, 21,
+                        "/opt/luadraws/appscommon/asset/footer/back.png"))
+        favorite_center_label(0, ORIGINAL_FOOTER_Y + 12, 72, "<", &g_font_title);
+    if (page > 0) favorite_center_label(72, ORIGINAL_FOOTER_Y + 12, 45, "<", &g_font_title);
+    char pages[16];
+    snprintf(pages, sizeof(pages), "%d/%d", page + 1, (count + FAV_PER_PAGE - 1) / FAV_PER_PAGE);
+    favorite_center_label(117, ORIGINAL_FOOTER_Y + 14, 53, pages, &g_font_main);
+    if ((page + 1) * FAV_PER_PAGE < count)
+        favorite_center_label(170, ORIGINAL_FOOTER_Y + 12, 70, ">", &g_font_title);
+}
+
+void ui_favorites_touch(int x, int y, int dx, int dy, bool is_tap) {
+    if (!ui_favorites_active()) return;
+    if (!is_tap) {
+        if (abs(dx) > abs(dy) && abs(dx) >= 38) favorite_page_move(dx < 0 ? 1 : -1);
+        else if (abs(dy) >= 38 && abs(dy) > abs(dx)) favorite_page_move(dy < 0 ? 1 : -1);
+        render_screen();
+        return;
+    }
+    if (x < 0 || x >= FB_WIDTH || y < UI_CONTENT_Y || y >= FB_HEIGHT) return;
+    if (y >= ORIGINAL_FOOTER_Y) {
+        if (x < 72) ui_favorites_close();
+        else if (x < 117) favorite_page_move(-1);
+        else if (x >= 170) favorite_page_move(1);
+    } else {
+        int row = (y - UI_CONTENT_Y) / FAV_TILE_H;
+        int col = x / FAV_TILE_W;
+        if (row < FAV_PER_PAGE / FAV_COLS && col < FAV_COLS)
+            favorite_activate(favorite_page() * FAV_PER_PAGE + row * FAV_COLS + col);
+    }
+    render_screen();
+}
+
+bool ui_favorites_key(int code, int value) {
+    if (!ui_favorites_active() || value == 0) return false;
+    if (code == 158 || code == 202 || code == 174) {
+        if (value == 1) ui_favorites_close();
+        render_screen();
+        return true;
+    }
+    if (!g_physical_nav_enabled && g_touch_enabled) return false;
+    int count = ui_favorites_count();
+    switch (code) {
+        case 78: case 103: s_favorites_sel = (s_favorites_sel + count - 1) % count; break;
+        case 74: case 108: s_favorites_sel = (s_favorites_sel + 1) % count; break;
+        case 149: case 105: favorite_page_move(-1); break;
+        case 203: case 106: favorite_page_move(1); break;
+        case 28: case 352: case 148:
+            if (value == 1) favorite_activate(s_favorites_sel);
+            break;
+        default: return false;
+    }
+    render_screen();
+    return true;
+}

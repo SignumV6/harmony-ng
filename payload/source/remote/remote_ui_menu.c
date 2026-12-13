@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef enum { MENU_HELP, MENU_SETTINGS } menu_item_t;
+typedef enum { MENU_HELP, MENU_FAVORITES, MENU_SETTINGS } menu_item_t;
 
 #define MENU_X     4
 #define MENU_Y     36
@@ -19,6 +19,8 @@ typedef enum { MENU_HELP, MENU_SETTINGS } menu_item_t;
 static int menu_items(menu_item_t *out) {
     int n = 0;
     if (g_active_activity_id[0] && strcmp(g_active_activity_id, "-1") != 0) out[n++] = MENU_HELP;
+    if (ui_logitech_original() && g_current_view == VIEW_DEVICES && ui_favorites_count() > 0)
+        out[n++] = MENU_FAVORITES;
     out[n++] = MENU_SETTINGS;
     return n;
 }
@@ -42,6 +44,9 @@ static void menu_activate(int idx) {
     switch (items[idx]) {
         case MENU_HELP:
             ui_help_start();
+            break;
+        case MENU_FAVORITES:
+            ui_favorites_open();
             break;
         case MENU_SETTINGS:
             g_current_view = VIEW_SETTINGS;
@@ -77,14 +82,18 @@ void render_menu(void) {
                 icon = "/opt/luadraws/appscommon/asset/footer/help.png";
                 label = tr(STR_HELP);
                 break;
+            case MENU_FAVORITES:
+                icon = NULL;
+                label = tr(STR_FAVORITES);
+                break;
             case MENU_SETTINGS:
                 icon = "/opt/luadraws/appscommon/asset/footer/settings.png";
                 label = tr(STR_SETTINGS);
                 break;
         }
-        if (!blit_png_file(mx + 8, y + 6, 22, 22, icon)) {
+        if (!icon || !blit_png_file(mx + 8, y + 6, 22, 22, icon)) {
             if (items[i] == MENU_SETTINGS) fb_draw_cog(mx + 19, y + 17, RGB_WHITE);
-            else fb_draw_text_aa(mx + 15, y + 8, "?", RGB_WHITE, &g_font_title);
+            else fb_draw_text_aa(mx + 15, y + 8, items[i] == MENU_FAVORITES ? "*" : "?", RGB_WHITE, &g_font_title);
         }
         if (original) {
             char fit[64];

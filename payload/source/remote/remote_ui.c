@@ -83,6 +83,7 @@ static const char *original_battery_asset(void) {
 }
 
 static const char *original_header_title(void) {
+    if (ui_favorites_active()) return tr(STR_FAVORITES);
     switch (g_current_view) {
         case VIEW_ACTIVITIES: return tr(STR_ACTIVITIES);
         case VIEW_DEVICES: return tr(STR_COMMANDS);
@@ -339,6 +340,9 @@ void render_frame(void) {
     } else {
         render_header();
 
+        if (ui_favorites_active()) {
+            ui_favorites_render();
+        } else {
         switch (g_current_view) {
             case VIEW_ACTIVITIES:
                 render_activities_screen();
@@ -352,6 +356,7 @@ void render_frame(void) {
         }
 
         if (ui_original_footer_visible()) render_original_footer();
+        }
         if (ui_help_active()) render_help();
         if (g_menu_open) render_menu();
         else if (g_key_hint_pending && is_remote_paired()) render_key_hint();
@@ -380,6 +385,7 @@ static const char *screen_name(void) {
     if (g_is_switching_activity) return "switching";
     if (ui_charging_page_active()) return "charging";
     if (g_menu_open) return "menu";
+    if (ui_favorites_active()) return "favorites";
     if (ui_help_active()) return "help";
     if (g_current_view == VIEW_SETTINGS) {
         snprintf(name, sizeof(name), "settings/%d", (int)g_settings_subview);

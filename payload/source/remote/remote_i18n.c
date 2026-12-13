@@ -291,6 +291,8 @@ static const char * const g_remote_strings[STR_COUNT][REMOTE_LANG_COUNT] = {
     { "Back: close", "Zurueck: schliessen", "Retour : fermer", "Terug: sluiten", "Atras: cerrar", "Indietro: chiudi" },
     /* STR_CHARGING */
     { "Charging", "Wird geladen", "En charge", "Opladen", "Cargando", "In carica" },
+    /* STR_FAVORITES */
+    { "Favorites", "Favoriten", "Favoris", "Favorieten", "Favoritos", "Preferiti" },
 };
 
 const char *tr_lang(remote_str_id_t id, remote_lang_t lang) {

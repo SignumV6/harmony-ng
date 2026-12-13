@@ -1,4 +1,4 @@
-# Logitech Original theme (0.0.6-dev)
+# Logitech Original theme (0.0.7-dev)
 
 Experimental appearance-only starting point for Harmony-NG v3.1.2, targeting the Harmony Ultimate (skin 100). This is not a reproduction of the stock UI yet. The palette uses approximations of the original look; activity geometry and flat device/command row styling now approximate the stock layout; navigation, fonts and gestures are not changed. The theme inherits Classic assets and fonts if available.
 
@@ -53,3 +53,13 @@ The original list home now uses the existing inertial list scroller with a separ
 ## 0.0.6-dev
 
 Juniper-style 80 px device rows and 65 px command rows, based on the stock layout measurements. Command glyphs move to the right, and device icons use 45 px. Shared row geometry drives rendering, scrolling and touch targets. Device browser and nonempty activity command lists have a functioning bottom toolbar with Back/Menu, and Devices on the activity command list. Other themes retain the original layout. Physical selection remains visible with touch disabled. Hardware/CI validation pending. Favorites and gestures are not yet implemented.
+
+## 0.0.7-dev — explicit favorite buttons
+
+The new Original-theme Favorites view uses a three-column grid with up to nine buttons per page, the stock divider asset and the button's existing synchronized custom icon. It is intentionally limited to commands already configured in Harmony-NG:
+
+1. In the Hub's remote button configuration, add a screen button for the running activity and set its label to `Fav: ARD` (maximum 15 bytes including the prefix in the current RF protocol).
+2. Assign an existing device command that directly selects that station, if the device offers one. Optionally select a custom station logo for the button. The project does not ship station logos.
+3. Sync the remote, open the active activity's menu and select Favorites. Tap a tile to send the same screen-button ID; swipe to move between pages, or use the footer arrows. Back closes the grid. Physical selection is supported in navigation mode.
+
+This is not yet a full recreation of Logitech favorite channel data, automatic digit sequences, or station database. No guessed digit strings or automatic power changes are sent. The view is invalidated when the activity/config changes, and dispatch is blocked while a config update is pending or the link is lost. Mock regression assertions cover eligibility, closing and invalidation. Build and device tests for this commit are pending.

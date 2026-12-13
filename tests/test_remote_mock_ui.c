@@ -1031,6 +1031,46 @@ int main(void) {
         (void)rc;
     }
 
+    /* Favorites: the active context and explicit prefix determine eligibility;
+       do not dispatch a guessed channel or include another activity's button. */
+    {
+        snprintf(g_theme.name, sizeof(g_theme.name), "logitech-original");
+        g_current_view = VIEW_DEVICES;
+        g_has_hub_config = true;
+        g_rf_button_count = 5;
+        g_is_switching_activity = g_is_syncing_config = g_is_ota_updating = false;
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "1234");
+        memset(g_rf_buttons, 0, sizeof(g_rf_buttons[0]) * 5);
+        for (int j = 0; j < 5; j++) {
+            g_rf_buttons[j].context_type = 1;
+            g_rf_buttons[j].action_type = 1;
+            snprintf(g_rf_buttons[j].context_id, sizeof(g_rf_buttons[j].context_id), "1234");
+        }
+        snprintf(g_rf_buttons[0].label, sizeof(g_rf_buttons[0].label), "Fav: ARD");
+        snprintf(g_rf_buttons[1].label, sizeof(g_rf_buttons[1].label), "Fav: ZDF");
+        snprintf(g_rf_buttons[1].context_id, sizeof(g_rf_buttons[1].context_id), "9999");
+        snprintf(g_rf_buttons[2].label, sizeof(g_rf_buttons[2].label), "Fav: ");
+        snprintf(g_rf_buttons[3].label, sizeof(g_rf_buttons[3].label), "Fav: Power");
+        g_rf_buttons[3].action_type = 3;
+        snprintf(g_rf_buttons[4].label, sizeof(g_rf_buttons[4].label), "VolumeUp");
+        assert(ui_favorites_count() == 1);
+        ui_favorites_open();
+        assert(ui_favorites_active());
+        render_frame();
+        ui_favorites_touch(30, ORIGINAL_FOOTER_Y + 10, 0, 0, true);
+        assert(!ui_favorites_active());
+        ui_favorites_open();
+        g_config_version++;
+        assert(!ui_favorites_active());
+        ui_favorites_open();
+        snprintf(g_active_activity_id, sizeof(g_active_activity_id), "9999");
+        assert(!ui_favorites_active());
+        snprintf(g_theme.name, sizeof(g_theme.name), "classic");
+        ui_favorites_open();
+        assert(!ui_favorites_active());
+        printf("[+] Original favorites: context, prefix, action, footer, theme and version guards\n");
+    }
+
     free(g_fb_mem);
     printf("\n[+] ALL HEADLESS REMOTE UI CHECKS PASSED!\n");
     return 0;

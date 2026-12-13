@@ -81,6 +81,14 @@ void draw_activity_card(const rf_activity_t *act, int x, int bottom, const char 
 /* The device (an index into g_rf_devices) on the card's row at screen y, or -1 */
 int activity_card_device_at(const rf_activity_t *act, int bottom, int y);
 void render_device_browser_view(void);
+/* Favorite tiles are explicit Fav: screen button mappings for the running activity. */
+int ui_favorites_count(void);
+bool ui_favorites_active(void);
+void ui_favorites_open(void);
+void ui_favorites_close(void);
+void ui_favorites_render(void);
+void ui_favorites_touch(int x, int y, int dx, int dy, bool is_tap);
+bool ui_favorites_key(int code, int value);
 void render_settings_screen(void);
 void render_pairing_screen(void);
 void render_not_paired_screen(void);
