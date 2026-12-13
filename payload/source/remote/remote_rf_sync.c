@@ -544,9 +544,14 @@ static void handle_hub_frame_body(const rf_frame_t *f) {
             if (f->payload[20] < REMOTE_LANG_COUNT) {
                 g_language = (remote_lang_t)f->payload[20];
             }
-            if (rf_theme_name(f->payload[21])) apply_theme(rf_theme_name(f->payload[21]));
+            /* The v3.1.2 Hub only knows its built-in theme IDs. A local
+             * Original theme selection must survive ordinary config pushes.
+             * The user can still select another theme in local Settings. */
+            bool original_local = ui_logitech_original();
+            if (!original_local && rf_theme_name(f->payload[21]))
+                apply_theme(rf_theme_name(f->payload[21]));
             g_physical_nav_enabled = (f->payload[23] != 0);
-            if (g_physical_nav_enabled) {
+            if (g_physical_nav_enabled || original_local) {
                 g_home_layout = HOME_LAYOUT_LIST;
                 g_selected_activity = 0;
                 home_select_running();

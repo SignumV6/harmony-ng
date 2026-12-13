@@ -259,8 +259,9 @@ void handle_screen_touch_tap(int x, int y) {
         return;
     }
 
-    /* Juniper-style adjacent pages. Preserve the old Back gesture in
-     * other themes and views, and never steal a gesture-pad command. */
+    /* Original activity carousel: right = commands -> favorites -> keypad
+     * -> commands; left traverses the same pages in reverse. Vertical
+     * strokes still page favorites; gesture pad commands remain distinct. */
     if (ui_logitech_original() && g_current_view == VIEW_DEVICES &&
         g_has_hub_config && g_active_activity_id[0] &&
         strcmp(g_active_activity_id, "-1") != 0 &&
@@ -269,10 +270,11 @@ void handle_screen_touch_tap(int x, int y) {
         y >= UI_CONTENT_Y && y < ORIGINAL_FOOTER_Y &&
         ui_original_panel_active() != ORIGINAL_PANEL_GESTURES) {
         if (ui_favorites_active()) {
-            if (dx < 0) ui_favorites_close();
-            else { ui_favorites_touch(x, y, dx, dy, false); return; }
+            if (dx > 0) ui_original_panel_open(ORIGINAL_PANEL_KEYPAD);
+            else ui_favorites_close();
         } else if (ui_original_panel_active() == ORIGINAL_PANEL_KEYPAD) {
             if (dx > 0) ui_original_panel_close();
+            else ui_favorites_open();
         } else if (dx > 0) {
             ui_favorites_open();
         } else {

@@ -334,10 +334,23 @@ bool list_scroll_touch_move(int x, int y, uint64_t ms) {
 /* A fling carries on and slows down, coming to rest with a row at the top */
 bool list_scroll_touch_up(int x, int y, uint64_t ms) {
     list_geom_t g;
-    (void)x;
     if (!l.tracking) return false;
     l.tracking = false;
     if (!list_sync(&g)) return false;
+    /* A horizontal activity stroke must reach the page dispatcher, even
+     * if a small initial vertical motion caught the list or began a drag. */
+    int dx = x - l.down_x, dy = y - l.down_y;
+    int threshold = g_touch_sensitivity == 1 ? 48 : (g_touch_sensitivity == 3 ? 28 : 38);
+    if (ui_logitech_original() && g_current_view == VIEW_DEVICES &&
+        g_has_hub_config && g_active_activity_id[0] &&
+        strcmp(g_active_activity_id, "-1") != 0 &&
+        abs(dx) >= threshold && abs(dx) >= abs(dy) * 3 / 2 &&
+        l.down_y >= UI_CONTENT_Y && l.down_y < ORIGINAL_FOOTER_Y &&
+        y >= UI_CONTENT_Y && y < ORIGINAL_FOOTER_Y) {
+        l.scroll = clamp_scroll(&g, l.down_scroll);
+        l.dragging = l.caught = l.settling = false;
+        return false;
+    }
     if (!l.dragging) {
         if (!l.caught) return false;
         l.caught = false;

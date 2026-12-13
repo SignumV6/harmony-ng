@@ -1166,18 +1166,26 @@ int main(void) {
         /* Real input dispatch, not just direct overlay calls. */
         g_screen_on = g_touch_enabled = true;
         g_menu_open = g_key_hint_pending = g_link_panel_open = false;
-        g_touch_down_x = 35; g_touch_down_y = UI_CONTENT_Y + 80;
-        handle_screen_touch_tap(175, UI_CONTENT_Y + 80);
-        assert(ui_favorites_active());
-        g_touch_down_x = 175; g_touch_down_y = UI_CONTENT_Y + 80;
-        handle_screen_touch_tap(35, UI_CONTENT_Y + 80);
-        assert(!ui_favorites_active() && g_current_view == VIEW_DEVICES);
-        g_touch_down_x = 175; g_touch_down_y = UI_CONTENT_Y + 80;
-        handle_screen_touch_tap(35, UI_CONTENT_Y + 80);
-        assert(ui_original_panel_active() == ORIGINAL_PANEL_KEYPAD);
-        g_touch_down_x = 35; g_touch_down_y = UI_CONTENT_Y + 80;
-        handle_screen_touch_tap(175, UI_CONTENT_Y + 80);
-        assert(ui_original_panel_active() == ORIGINAL_PANEL_NONE && g_current_view == VIEW_DEVICES);
+        for (int step = 0; step < 3; step++) {
+            g_touch_down_x = 35; g_touch_down_y = UI_CONTENT_Y + 80;
+            handle_screen_touch_tap(175, UI_CONTENT_Y + 80);
+            assert(ui_favorites_active() == (step == 0));
+            assert(ui_original_panel_active() == (step == 1 ? ORIGINAL_PANEL_KEYPAD : ORIGINAL_PANEL_NONE));
+            assert(g_current_view == VIEW_DEVICES);
+        }
+        for (int step = 0; step < 3; step++) {
+            g_touch_down_x = 175; g_touch_down_y = UI_CONTENT_Y + 80;
+            handle_screen_touch_tap(35, UI_CONTENT_Y + 80);
+            assert(ui_favorites_active() == (step == 1));
+            assert(ui_original_panel_active() == (step == 0 ? ORIGINAL_PANEL_KEYPAD : ORIGINAL_PANEL_NONE));
+            assert(g_current_view == VIEW_DEVICES);
+        }
+        /* With no gesture mappings, the active menu has just Help and Settings. */
+        ui_menu_open();
+        ui_menu_handle_key(108);
+        ui_menu_handle_key(28);
+        assert(!ui_favorites_active() && ui_original_panel_active() == ORIGINAL_PANEL_NONE);
+        assert(g_current_view == VIEW_SETTINGS);
         printf("[+] Original keypad and gestures: mapping, duplicate, context, stroke, footer, device choice and horizontal input dispatch\n");
     }
 
