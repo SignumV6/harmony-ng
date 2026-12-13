@@ -1,4 +1,4 @@
-# Logitech Original theme (0.0.9-dev)
+# Logitech Original theme (0.1.0-rc1)
 
 Experimental appearance-only starting point for Harmony-NG v3.1.2, targeting the Harmony Ultimate (skin 100). This is not a reproduction of the stock UI yet. The palette uses approximations of the original look; activity geometry and flat device/command row styling now approximate the stock layout; navigation, fonts and gestures are not changed. The theme inherits Classic assets and fonts if available.
 
@@ -78,3 +78,9 @@ Sync the remote. Unmapped or duplicate labels stay disabled, and only explicit d
 Original keypad/gesture/charging/footer graphics are loaded from the remote's existing stock asset tree, with drawn fallbacks. Help uses the stock help icon; the existing interactive repair protocol is preserved. Gesture threshold is 60 px; optional `Swipe:Double` and `Swipe:Hold` screen mappings implement a 300 ms double-tap window and a 700 ms stationary hold (dispatch on release, not repeated swipe-hold). No stock gesture import or exact animation timing yet.
 
 For numeric channel selection, first configure all needed `Key:N` buttons in the active activity as explicit commands on the correct TV/receiver. Then label a favorite button `Fav:0123|ARD` or `Fav:0123#|ARD` (the latter appends the explicitly mapped `Key:Enter`). Maximum six digits and the existing 15-byte label limit apply. The favorite's own command is NOT sent for this format; its custom icon is still used. All digits must have unique valid mappings before any command is sent. The remote sends the mapped commands in order, 350 ms apart, without blocking the main loop. A link/config/activity/view change or new input cancels remaining commands; device-specific delays and full original favorite data import are not yet supported. In-flight commands cannot be recalled. No Hub changes required. Regression tests cover syntax and existing gesture/mapping boundaries; CI and hardware tests pending.
+
+## 0.1.0-rc1 — integration and test package
+
+Auxiliary pages use the existing push/pop animation engine. The host renderer now supports `--view favorites|keypad|gestures` with an active activity and the matching configured buttons. The new packaging helper generates an isolated, USB/SSH-only upgrade bundle from the built remote binaries and the Original theme. It does not modify the Hub, sign OTA packages, include proprietary stock files or overwrite the user's existing PC installation directory. The original v3.1.2 distribution and remote backup must be kept for rollback. CI output contains the artifact only when the package build succeeds; wait for ALL firmware tests before trying it on hardware.
+
+This is a release candidate, not an assertion of original parity or verified hardware compatibility. Original data import, swipe-and-hold repeats, the exact stock 22 px header, and exact original animations remain differences. The original fonts are optional and must be generated locally. Numeric channel macros require explicit mappings and use a fixed nominal 350 ms interval. Do not rely on stock power/gesture behavior without a device test.

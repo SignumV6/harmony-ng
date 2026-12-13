@@ -460,6 +460,7 @@ void handle_navigation_key(int code, int value) {
         ui_favorites_close();
         ui_original_panel_close();
     }
+    if (value == 1) ui_original_cancel_pending();
     if (ui_original_panel_key(code, value) || ui_favorites_key(code, value)) return;
     if (value == 1 && g_cap_buttons_enabled && (code == 102 || code == 364)) remote_haptic_tap();
     if (value == 1) ui_help_close(); /* the Activities and Devices keys leave Help */

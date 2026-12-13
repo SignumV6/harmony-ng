@@ -101,6 +101,7 @@ bool ui_original_panel_key(int code, int value);
 int ui_original_gesture_slot(int dx, int dy, bool is_tap);
 void ui_original_tick(uint64_t now);
 void ui_original_cancel_pending(void);
+void ui_original_touch_started(void);
 int ui_original_channel_parse(const char *label, int *slots, int capacity);
 void render_settings_screen(void);
 void render_pairing_screen(void);

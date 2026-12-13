@@ -22,10 +22,17 @@ static bool s_hint_back = false;
 screen_place_t screen_place(void) {
     screen_place_t p = { SECTION_OTHER, 0, (int)g_current_view, false };
     p.overlay = g_is_switching_activity || g_is_syncing_config || g_is_ota_updating || ui_help_active() ||
-                g_key_hint_pending || g_link_panel_open || ui_charging_page_active() || ui_favorites_active() || ui_original_panel_active() != ORIGINAL_PANEL_NONE;
+                g_key_hint_pending || g_link_panel_open || ui_charging_page_active();
     switch (g_current_view) {
         case VIEW_ACTIVITIES: p.section = SECTION_HOME; p.depth = 0; break;
-        case VIEW_DEVICES:    p.section = SECTION_HOME; p.depth = 1; break;
+        case VIEW_DEVICES: {
+            p.section = SECTION_HOME;
+            p.depth = 1;
+            original_panel_t panel = ui_original_panel_active();
+            if (ui_favorites_active()) { p.depth = 2; p.id = 1001; }
+            else if (panel != ORIGINAL_PANEL_NONE) { p.depth = 2; p.id = 1001 + (int)panel; }
+            break;
+        }
         case VIEW_DEVICE_BROWSER:
             p.section = SECTION_DEVICES;
             p.depth = g_browse_dev >= 0 ? 1 : 0;

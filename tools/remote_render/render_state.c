@@ -47,6 +47,8 @@ static void set_view(const render_options_t *o) {
     g_link_panel_open = false;
     g_charging_page_until_ms = 0;
     ui_help_close();
+    ui_favorites_close();
+    ui_original_panel_close();
     if (strcmp(v, "charging") == 0) {
         g_current_view = VIEW_ACTIVITIES;
         g_charging_page_until_ms = (uint32_t)(get_monotonic_ms() + 60000) | 1;
@@ -56,6 +58,11 @@ static void set_view(const render_options_t *o) {
         g_menu_open = (strcmp(v, "menu") == 0);
         g_key_hint_pending = (strcmp(v, "hint") == 0);
         g_link_panel_open = (strcmp(v, "link") == 0);
+    } else if (strcmp(v, "favorites") == 0 || strcmp(v, "keypad") == 0 ||
+               strcmp(v, "gestures") == 0) {
+        g_current_view = VIEW_DEVICES;
+        if (strcmp(v, "favorites") == 0) ui_favorites_open();
+        else ui_original_panel_open(strcmp(v, "keypad") == 0 ? ORIGINAL_PANEL_KEYPAD : ORIGINAL_PANEL_GESTURES);
     } else if (strcmp(v, "commands") == 0) {
         g_current_view = VIEW_DEVICES;
         g_selected_device_cmd = o->select;

@@ -1011,6 +1011,7 @@ int main(int argc, char **argv) {
                         g_touch_down_x = g_touch_cur_x;
                         g_touch_down_y = g_touch_cur_y;
                         g_touch_down_ms = get_monotonic_ms();
+                        ui_original_touch_started();
                         g_touch_need_down_latch = false;
                         printf("[*] Touch DOWN latched on SYN at (%d, %d)\n", g_touch_down_x, g_touch_down_y);
                         home_scroll_touch_down(g_touch_down_x, g_touch_down_y, g_touch_down_ms);

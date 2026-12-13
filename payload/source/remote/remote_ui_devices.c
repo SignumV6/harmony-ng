@@ -8,10 +8,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+static bool channel_start(const char *label);
+static void channel_cancel(void);
 void execute_active_dev_cmd(int filtered_idx) {
     char label[32] = {0};
     uint8_t btn_idx = 0, atype = 1;
     if (get_active_dev_cmd_item(filtered_idx, label, sizeof(label), &btn_idx, &atype, NULL, 0, NULL) == 0) {
+        if (ui_logitech_original() && atype == 1 && strncmp(label, "Fav:", 4) == 0 &&
+            strchr(label + 4, '|')) {
+            ui_favorites_open();
+            if (!ui_favorites_active() || !channel_start(label))
+                show_notice(tr(STR_ORIGINAL_MAP_MISSING), 2500);
+            return;
+        }
         if (atype == 2) {
             trigger_activity_switch(g_switching_target_id, label);
         } else if (atype == 3) {
@@ -365,7 +374,8 @@ static void favorite_activate(int n) {
         show_notice(tr(STR_NOTICE_HUB_NOT_CONNECTED), 2500);
         return;
     }
-    if (g_update_config_available || g_is_syncing_config) {
+    if (g_update_config_available || g_is_syncing_config ||
+        (g_hub_config_version && g_hub_config_version != g_config_version)) {
         show_notice(tr(STR_NOTICE_SYNCING), 2500);
         return;
     }
@@ -515,6 +525,8 @@ void ui_original_cancel_pending(void) {
     channel_cancel();
     s_tap_due = 0;
 }
+
+void ui_original_touch_started(void) { channel_cancel(); }
 
 /* Fav:0123|Name or Fav:0123#|Name. '#' appends the explicitly
    configured Enter command. Keep leading zeroes; cap the sequence. */
@@ -743,7 +755,7 @@ void ui_original_panel_touch(int x, int y, int dx, int dy, bool is_tap) {
             s_tap_due = 0;
             panel_send(6);
         } else if (slot == 2 && panel_find(panel, 5, NULL)) {
-            if (s_tap_due && now <= s_tap_due && abs(x - s_tap_x) <= 25 && abs(y - s_tap_y) <= 25) {
+            if (s_tap_due && g_touch_down_ms <= s_tap_due && abs(x - s_tap_x) <= 25 && abs(y - s_tap_y) <= 25) {
                 s_tap_due = 0;
                 panel_send(5);
             } else {
@@ -791,7 +803,7 @@ bool ui_original_panel_key(int code, int value) {
 /* Called from the main loop, not the renderer or RF thread. Never sleep
    between digits: the watchdog, link and input processing stay responsive. */
 void ui_original_tick(uint64_t now) {
-    if (!g_screen_on || !g_touch_enabled || !g_rf_link_connected ||
+    if (!g_screen_on || !g_rf_link_connected ||
         g_is_syncing_config || g_is_switching_activity || g_is_ota_updating ||
         g_update_config_available ||
         (g_hub_config_version && g_hub_config_version != g_config_version) ||
@@ -800,8 +812,8 @@ void ui_original_tick(uint64_t now) {
         ui_original_cancel_pending();
         return;
     }
-    if (s_tap_due && (ui_original_panel_active() != ORIGINAL_PANEL_GESTURES)) s_tap_due = 0;
-    if (s_tap_due && now >= s_tap_due) {
+    if (s_tap_due && (!g_touch_enabled || ui_original_panel_active() != ORIGINAL_PANEL_GESTURES)) s_tap_due = 0;
+    if (s_tap_due && now >= s_tap_due && !g_touch_is_down) {
         s_tap_due = 0;
         panel_send(2);
     }
@@ -811,6 +823,7 @@ void ui_original_tick(uint64_t now) {
         channel_cancel();
         return;
     }
+    if (g_touch_is_down) { channel_cancel(); return; }
     if (now < s_channel.due) return;
     int n = s_channel.next;
     rf_button_t current;
