@@ -98,3 +98,5 @@ When several active devices expose all ten digit commands, the keypad footer dis
 ## Activity carousel revision
 
 With Original selected, right swipes within the active command area cycle commands -> favorites -> keypad -> commands; left swipes reverse the cycle. Favorite pages use vertical swipes or footer page arrows, not horizontal swipes. Favorites and keypad are removed from the three-line menu. The gesture-command pad keeps its own gestures. Config sync from a stock v3.1.2 Hub no longer replaces an explicitly selected local Original theme or its list layout. Local theme settings still allow changing to other themes. Other Hub settings remain synchronized. No Hub binaries are changed.
+
+The v3.1.2 RF wire format carries 12 bytes of a screen-button label, not 15. Use `Fav:11|SRTL` and `Fav:22|13th` for full two-line display names Super-RTL and 13th Street. Channel selection still uses the digits before the separator. The importer must verify the active remote slot and the synchronized remote cache, not just the saved Hub map.

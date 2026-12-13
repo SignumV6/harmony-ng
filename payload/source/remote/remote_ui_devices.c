@@ -391,6 +391,20 @@ static void favorite_activate(int n) {
     rf_send_screen_button_press(cmd.context_id, cmd.btn_index, cmd.label);
 }
 
+/* Compact, explicit display-name tokens for channels whose full names do
+ * not fit the 12-byte v3.1.2 RF screen-button label. The digits and the
+ * transmitted binding are not changed. Accept the earlier truncated labels
+ * too, so users can see the full corrected name before a subsequent sync. */
+const char *ui_original_favorite_display_name(const char *label) {
+    if (!label) return "";
+    const char *name = !strncmp(label, "Fav:", 4) ? label + 4 : label;
+    const char *bar = strchr(name, '|');
+    if (bar && bar[1]) name = bar + 1;
+    if (!strcmp(name, "SRTL") || !strcmp(name, "SuperRTL") || !strcmp(name, "Super")) return "Super-RTL";
+    if (!strcmp(name, "13th") || !strcmp(name, "13th Str") || !strcmp(name, "13th ")) return "13th Street";
+    return name;
+}
+
 static void favorite_center_label(int x, int y, int w, const char *label, const font_aa_t *font) {
     char fit[32];
     fb_fit_text_aa(fit, sizeof(fit), label, font, w - 4);
@@ -421,10 +435,24 @@ void ui_favorites_render(void) {
             blit_png_file(x + 8, y + 4, FAV_TILE_W - 16, 48, icon);
         const char *name = favorite_name(button);
         if (!name) continue;
-        const char *bar = strchr(name, '|');
-        if (bar && bar[1]) name = bar + 1;
-        favorite_center_label(x, y + (has_icon ? 54 : (FAV_TILE_H - g_font_main.height) / 2),
-                              FAV_TILE_W, name, &g_font_main);
+        name = ui_original_favorite_display_name(button->label);
+        /* Long channel names get two lines, not an ellipsis. Keep logos
+           above both baselines and stay inside the 78-pixel tile. */
+        const char *line1 = NULL, *line2 = NULL;
+        if (!strcmp(name, "Super-RTL")) { line1 = "Super-"; line2 = "RTL"; }
+        else if (!strcmp(name, "13th Street")) { line1 = "13th"; line2 = "Street"; }
+        if (line1) {
+            if (has_icon) {
+                fb_fill_rect(x + 2, y + 2, FAV_TILE_W - 4, FAV_TILE_H - 4, selected ? RGB_CARD_SEL : RGB_CARD);
+                blit_png_file(x + 8, y + 3, FAV_TILE_W - 16, 36, icon);
+            }
+            int top = y + (has_icon ? 40 : (FAV_TILE_H - 2 * g_font_main.height) / 2);
+            favorite_center_label(x, top, FAV_TILE_W, line1, &g_font_main);
+            favorite_center_label(x, top + g_font_main.height, FAV_TILE_W, line2, &g_font_main);
+        } else {
+            favorite_center_label(x, y + (has_icon ? 54 : (FAV_TILE_H - g_font_main.height) / 2),
+                                  FAV_TILE_W, name, &g_font_main);
+        }
     }
     fb_clip_reset();
     fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, FB_HEIGHT - ORIGINAL_FOOTER_Y, RGB_HEADER);

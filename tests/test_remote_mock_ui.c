@@ -1075,7 +1075,11 @@ int main(void) {
         assert(ui_favorites_active() && ui_favorites_count() == 0);
         render_frame();
         ui_favorites_close();
-        printf("[+] Original favorites: context, prefix, action, footer, empty view, theme and version guards\n");
+        assert(!strcmp(ui_original_favorite_display_name("Fav:11|SRTL"), "Super-RTL"));
+        assert(!strcmp(ui_original_favorite_display_name("Fav:22|13th"), "13th Street"));
+        assert(!strcmp(ui_original_favorite_display_name("Fav:11|Super"), "Super-RTL"));
+        assert(!strcmp(ui_original_favorite_display_name("Fav:2|ARD"), "ARD"));
+        printf("[+] Original favorites: context, prefix, action, footer, empty view, theme and version guards; compact display names\n");
     }
 
     /* Original panels: only unique explicit screen-button mappings are usable.

@@ -87,6 +87,7 @@ bool ui_favorites_active(void);
 void ui_favorites_open(void);
 void ui_favorites_close(void);
 void ui_favorites_render(void);
+const char *ui_original_favorite_display_name(const char *label);
 void ui_favorites_touch(int x, int y, int dx, int dy, bool is_tap);
 bool ui_favorites_key(int code, int value);
 /* Original-theme auxiliary panels use explicit synchronized screen buttons. */
