@@ -375,7 +375,7 @@ static int ir_play_press(const uint8_t *blob, size_t blob_len, uint8_t ports, in
     return rc;
 }
 
-/* The RC5 toggle bit, as a stock Hub keeps it (device.lua toggleByte): one per device and
+/* The RC5 and Microsoft 30 Bit toggle state, as a stock Hub keeps it (device.lua toggleByte): one per device and
  * protocol, 0 after a start. A press or tap sends the stored bit and then flips it, so a
  * receiver tells a new press of a key from the key held; a held key's repeats are that
  * press's frames and keep its bit. No device (a keycode sent on its own): 0, as stored. */
@@ -384,7 +384,9 @@ static struct { char key[128]; int bit; } s_rc5_toggles[RC5_TOGGLE_MAX];
 static pthread_mutex_t s_rc5_toggle_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static int rc5_toggle_take(const char *device_id, const char *keycode) {
-    if (!device_id || !device_id[0] || !ir_keycode_is_rc5_toggle(keycode)) return 0;
+    if (!device_id || !device_id[0] || !keycode ||
+        (!ir_keycode_is_rc5_toggle(keycode) &&
+         strncmp(keycode, "G:Microsoft 30 Bit:", sizeof("G:Microsoft 30 Bit:") - 1) != 0)) return 0;
     char key[sizeof(s_rc5_toggles[0].key)];
     snprintf(key, sizeof(key), "%s/%.*s", device_id, (int)strcspn(keycode + 2, ":"), keycode + 2);
     int bit = 0;
@@ -398,7 +400,7 @@ static int rc5_toggle_take(const char *device_id, const char *keycode) {
         }
     }
     pthread_mutex_unlock(&s_rc5_toggle_lock);
-    return bit; /* more than RC5_TOGGLE_MAX devices with RC5: the others send the code as stored */
+    return bit; /* more than RC5_TOGGLE_MAX devices with toggle protocols: the others use the default bit */
 }
 
 /* press 0: one blocking send of the code's start sequence, as given (a fallback for a step that
@@ -406,7 +408,7 @@ static int rc5_toggle_take(const char *device_id, const char *keycode) {
  * ir_press_repeat_parts() repeat parts for the device's press_min_repeats (negative: not set);
  * held_key NULL: a tap, it returns when the press is out; else the press of that key: the send
  * starts and goes on in the player until the release. device_id: the device the code belongs
- * to, for its RC5 toggle bit; NULL: the code goes out as stored. */
+ * to, for its protocol toggle bit; NULL: RC5 as stored, MS30 bit zero. */
 static int ir_send_keycode(const char *keycode, uint8_t ports, uint8_t repeats, int press, int press_min_repeats,
                            const char *held_key, const char *device_id) {
     if (!keycode || !keycode[0]) return -1;

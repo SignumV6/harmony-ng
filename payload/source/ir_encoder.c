@@ -682,6 +682,36 @@ int ir_encode_harmony_keycode_toggle(const char *keycode, uint8_t min_repeats, i
         }
         const uint32_t repeat[] = { 9025, 2283, 525, 95419 };
         return ir_encode_sequences(carrier_hz, timings, timing_count, repeat, 4, parsed_repeats, out_buf, out_len);
+    } else if (strcmp(proto, "Microsoft 30 Bit") == 0) {
+        /* Narrow backport of upstream PR #371, based on the stock MS30
+         * protocol definition and the upstream encoder regression tests.
+         * Accept the single repeat-group form used by Vu+ Ultimo 4K.
+         * ToggleBit 14 from the MSB = value bit 15; overwrite, not XOR. */
+        const char *p = keycode + strlen("G:Microsoft 30 Bit:()(");
+        if (strncmp(keycode, "G:Microsoft 30 Bit:()(", strlen("G:Microsoft 30 Bit:()(")) != 0 ||
+            strncmp(p, "0x", 2) != 0) return -3;
+        p += 2;
+        size_t digits = strspn(p, "0123456789abcdefABCDEF");
+        if (digits == 0 || digits > 8 || strncmp(p + digits, ")():", 4) != 0) return -3;
+        const char *repeat_text = p + digits + 4;
+        if (!*repeat_text || repeat_text[strspn(repeat_text, "0123456789")]) return -3;
+        unsigned long val = strtoul(p, NULL, 16);
+        if (val > 0x3FFFFFFFUL) return -3;
+        val = (val & ~0x8000UL) | (rc5_toggle ? 0x8000UL : 0);
+        static const int32_t ms30_header[] = {
+            2632, -900, 441, -443, 441, -439, 441, -887, 441, -879, 1323, -889, 441
+        };
+        carrier_hz = 36200;
+        for (size_t j = 0; j < sizeof(ms30_header) / sizeof(ms30_header[0]); ++j) {
+            int32_t v = ms30_header[j];
+            timings_add(timings, &timing_count, v > 0, (uint32_t)(v > 0 ? v : -v));
+        }
+        for (int b = 29; b >= 0; --b) {
+            int one = (val >> b) & 1;
+            timings_add(timings, &timing_count, !one, one ? 446 : 441);
+            timings_add(timings, &timing_count, one, one ? 441 : 446);
+        }
+        timings_pad_to(timings, &timing_count, 0, 105850);
     } else if (strstr(proto, "Sky 28 Bit")) {
         /* Sky boxes (Sky Q, Sky+ HD), as a stock Hub's ProtocolList.json defines "Sky 28 Bit":
          * RC6 mode 6 at 36 kHz. A fixed header (the leader, the start bit, mode bits 110 and the

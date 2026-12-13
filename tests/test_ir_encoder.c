@@ -16,7 +16,7 @@
 
 /* Durations: positive = mark (carrier on), negative = space */
 typedef struct {
-    int header[11];
+    int header[13];
     int bits;
     int zero[2]; /* atoms for a 0 bit */
     int one[2];  /* atoms for a 1 bit */
@@ -37,6 +37,10 @@ static const segment_t CAMBRIDGE_REPEAT = { { 9025, -2283 }, 0, { 0 }, { 0 }, { 
 static const segment_t SAITEK = { { 1874, -520 }, 11, { -525, 0 }, { 460, 0 }, { -809, 0 }, 0 };
 static const segment_t SKY = { { 2650, -910, 430, -460, 430, -460, 430, -890, 430, -890, 875 }, 28,
                                { 430, -460 }, { -460, 430 }, { 0 }, 150500 };
+
+/* Stock definition also used by upstream PR #371. */
+static const segment_t MS30 = { { 2632, -900, 441, -443, 441, -439, 441, -887, 441, -879, 1323, -889, 441 },
+                                30, { 441, -446 }, { -446, 441 }, { 0 }, 105850 };
 
 typedef struct {
     int d[256];
@@ -233,6 +237,19 @@ int main(void) {
     check_frames("G:Sky 28 Bit:()(0xFF7E533)():3", 36000, &SKY, 28, 0xFF7E533, 1);
     check_frames("G:Sky 28 Bit:()(0xFF7E5F3)():3", 36000, &SKY, 28, 0xFF7E5F3, 1);
     check_frames("G:Sky 28 Bit:()(0xFF7E5FF)():3", 36000, &SKY, 28, 0xFF7E5FF, 1);
+    /* Ultimo 4K real command values and both toggle states. */
+    check_toggle("G:Microsoft 30 Bit:()(0x3FAD6FF3)():3", 36200, &MS30, 30, 0, 0x3FAD6FF3UL);
+    check_toggle("G:Microsoft 30 Bit:()(0x3FAD6FF3)():3", 36200, &MS30, 30, 1, 0x3FADEFF3UL);
+    check_toggle("G:Microsoft 30 Bit:()(0x3FAD6FA6)():3", 36200, &MS30, 30, 0, 0x3FAD6FA6UL);
+    check_toggle("G:Microsoft 30 Bit:()(0x3FAD6FA6)():3", 36200, &MS30, 30, 1, 0x3FADEFA6UL);
+    check_toggle("G:Microsoft 30 Bit:()(0x3FADEFA6)():3", 36200, &MS30, 30, 0, 0x3FAD6FA6UL);
+    {
+        uint8_t *invalid = NULL;
+        size_t invalid_len = 0;
+        assert(ir_encode_harmony_keycode("G:Microsoft 30 Bit:()(0x40000000)():3", 3, &invalid, &invalid_len) != 0);
+        assert(ir_encode_harmony_keycode("G:Microsoft 30 Bit:()(0x3FAD6FF3_0x3FAD6FF3)():3", 3, &invalid, &invalid_len) != 0);
+        assert(ir_encode_harmony_keycode("G:Microsoft 30 Bit:(0x3FAD6FF3)()():3", 3, &invalid, &invalid_len) != 0);
+    }
 
     /* Marantz receiver PowerOn (address 16, command 12, data 1) and Back (field bit 0) */
     check_rc5ex("G:Philips RC5Ex:()(0x50_1x301)():3", 0x50, 0x301);
