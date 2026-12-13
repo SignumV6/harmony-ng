@@ -57,8 +57,11 @@ void home_select_running(void);
 bool ui_logitech_original(void);
 bool ui_original_activity_list(void);
 #define ORIGINAL_ROW_H 68
+#define ORIGINAL_DEVICE_ROW_H 80
+#define ORIGINAL_COMMAND_ROW_H 65
 #define ORIGINAL_FOOTER_Y (FB_HEIGHT - 45)
-void render_original_home_footer(void);
+bool ui_original_footer_visible(void);
+void render_original_footer(void);
 int activity_page_size(void);
 void activity_slot_rect(int slot, int *x, int *y, int *w, int *h);
 /* The activity on the current home page under (x, y), or -1 */

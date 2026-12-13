@@ -25,7 +25,8 @@ void execute_active_dev_cmd(int filtered_idx) {
 
 void render_devices_screen(void) {
     int start_y = UI_CONTENT_Y;
-    int card_h = LIST_ROW_H;
+    bool original = ui_logitech_original();
+    int card_h = original ? ORIGINAL_COMMAND_ROW_H : LIST_ROW_H;
     int total = get_active_dev_cmd_count();
 
     if (total <= 0) {
@@ -38,12 +39,13 @@ void render_devices_screen(void) {
 
     list_geom_t g;
     list_geometry(&g);
+    int pitch = list_row_pitch(&g), height = list_view_height(&g);
     int scroll = list_scroll_offset();
-    int first = scroll > 0 ? scroll / LIST_ROW_PITCH : 0;
-    fb_clip_rows(g.y, g.y + g.rows * LIST_ROW_PITCH);
+    int first = scroll > 0 ? scroll / pitch : 0;
+    fb_clip_rows(g.y, g.y + height);
     for (int idx = first; idx < total; idx++) {
-        int y = start_y + idx * LIST_ROW_PITCH - scroll;
-        if (y >= g.y + g.rows * LIST_ROW_PITCH) break;
+        int y = start_y + idx * pitch - scroll;
+        if (y >= g.y + height) break;
         bool is_sel = (idx == g_selected_device_cmd);
         uint16_t bg = is_sel ? RGB_CARD_SEL : RGB_CARD;
         uint16_t border = is_sel ? RGB_TEAL : g_theme.pal.outline;
@@ -54,9 +56,8 @@ void render_devices_screen(void) {
         uint16_t icon_id = 0;
         get_active_dev_cmd_item(idx, label, sizeof(label), &bidx, &atype, icon_key, sizeof(icon_key), &icon_id);
 
-        bool original = ui_logitech_original();
         if (original) {
-            if (is_sel && g_physical_nav_enabled) fb_fill_rect(0, y, FB_WIDTH, card_h, bg);
+            if (is_sel && (g_physical_nav_enabled || !g_touch_enabled)) fb_fill_rect(0, y, FB_WIDTH, card_h, bg);
             fb_fill_rect(0, y + card_h - 1, FB_WIDTH, 1, RGB_DIVIDER);
         } else {
             fb_fill_rect(8, y, FB_WIDTH - 16, card_h, bg);
@@ -67,16 +68,20 @@ void render_devices_screen(void) {
         /* the icon the Hub sent (RF_MSG_BUTTON_ICON), else one guessed from the key or label */
         bool has_btn_icon = resolve_button_icon_id(icon_id, btn_icon_path, sizeof(btn_icon_path)) ||
                             resolve_button_icon(icon_key, label, btn_icon_path, sizeof(btn_icon_path));
+        int icon_size = original ? 34 : 22;
         if (has_btn_icon) {
-            has_btn_icon = blit_png_file(14, y + (card_h - 22) / 2, 22, 22, btn_icon_path);
+            has_btn_icon = blit_png_file(original ? FB_WIDTH - 48 : 14, y + (card_h - icon_size) / 2,
+                                        icon_size, icon_size, btn_icon_path);
         }
 
-        int text_x = has_btn_icon ? 42 : 16;
+        int text_x = original ? 10 : has_btn_icon ? 42 : 16;
         char fit[sizeof(label)];
-        const char *draw_label = original ? fb_fit_text_aa(fit, sizeof(fit), label, &g_font_main, FB_WIDTH - 30 - text_x) : label;
-        fb_draw_text_aa(text_x, y + 9, draw_label, original || is_sel ? RGB_WHITE : RGB_CYAN, &g_font_main);
+        const char *draw_label = original ? fb_fit_text_aa(fit, sizeof(fit), label, &g_font_main,
+                                       FB_WIDTH - text_x - (has_btn_icon ? 58 : 10)) : label;
+        fb_draw_text_aa(text_x, y + (original ? (card_h - g_font_main.height) / 2 : 9), draw_label,
+                        original || is_sel ? RGB_WHITE : RGB_CYAN, &g_font_main);
 
-        if (is_sel) {
+        if (is_sel && !original) {
             fb_draw_text_aa(FB_WIDTH - 24, y + 8, ">", RGB_CYAN, &g_font_title);
         }
     }
@@ -103,6 +108,9 @@ const rf_dev_cmd_t *browser_cmd(int n) {
 }
 
 int browser_page_size(void) {
+    if (ui_logitech_original())
+        return (ORIGINAL_FOOTER_Y - browser_list_y()) /
+               (g_browse_dev >= 0 ? ORIGINAL_COMMAND_ROW_H : ORIGINAL_DEVICE_ROW_H);
     return g_browse_dev >= 0 ? LIST_PAGE_SIZE - 1 : LIST_PAGE_SIZE;
 }
 
@@ -175,7 +183,8 @@ void device_browser_activate(int n) {
 void render_device_browser_view(void) {
     if (g_browse_dev >= g_rf_device_count) g_browse_dev = -1;
     int start_y = browser_list_y();
-    int card_h = LIST_ROW_H;
+    bool original = ui_logitech_original();
+    int card_h = original ? (g_browse_dev < 0 ? ORIGINAL_DEVICE_ROW_H : ORIGINAL_COMMAND_ROW_H) : LIST_ROW_H;
     int total = browser_item_count();
     if (g_browse_sel >= total) g_browse_sel = 0;
 
@@ -196,19 +205,19 @@ void render_device_browser_view(void) {
 
     list_geom_t g;
     list_geometry(&g);
+    int pitch = list_row_pitch(&g), height = list_view_height(&g);
     int scroll = list_scroll_offset();
-    int first = scroll > 0 ? scroll / LIST_ROW_PITCH : 0;
-    fb_clip_rows(g.y, g.y + g.rows * LIST_ROW_PITCH);
+    int first = scroll > 0 ? scroll / pitch : 0;
+    fb_clip_rows(g.y, g.y + height);
     for (int idx = first; idx < total; idx++) {
-        int y = start_y + idx * LIST_ROW_PITCH - scroll;
-        if (y >= g.y + g.rows * LIST_ROW_PITCH) break;
+        int y = start_y + idx * pitch - scroll;
+        if (y >= g.y + height) break;
         bool is_sel = (idx == g_browse_sel);
         const rf_dev_cmd_t *c = (g_browse_dev >= 0) ? browser_cmd(idx) : NULL;
         const char *label = (g_browse_dev < 0) ? g_rf_devices[idx].name : (c ? c->name : "");
 
-        bool original = ui_logitech_original();
         if (original) {
-            if (is_sel && g_physical_nav_enabled) fb_fill_rect(0, y, FB_WIDTH, card_h, RGB_CARD_SEL);
+            if (is_sel && (g_physical_nav_enabled || !g_touch_enabled)) fb_fill_rect(0, y, FB_WIDTH, card_h, RGB_CARD_SEL);
             fb_fill_rect(0, y + card_h - 1, FB_WIDTH, 1, RGB_DIVIDER);
         } else {
             fb_fill_rect(8, y, FB_WIDTH - 16, card_h, is_sel ? RGB_CARD_SEL : RGB_CARD);
@@ -216,25 +225,31 @@ void render_device_browser_view(void) {
         }
 
         /* Device images are 45 px line art, drawn at 28 px; command glyphs stay at 22 px */
-        int icon_size = g_browse_dev < 0 ? 28 : 22;
+        int icon_size = original ? (g_browse_dev < 0 ? 45 : 34) : (g_browse_dev < 0 ? 28 : 22);
         char dev_icon_path[128] = {0};
         bool has_icon = false;
         if (g_browse_dev < 0) {
             if (resolve_device_icon(g_rf_devices[idx].icon_id, g_rf_devices[idx].icon, g_rf_devices[idx].name, g_rf_devices[idx].id, dev_icon_path, sizeof(dev_icon_path))) {
-                has_icon = blit_png_file(14, y + (card_h - icon_size) / 2, icon_size, icon_size, dev_icon_path);
+                has_icon = blit_png_file(original ? 7 : 14, y + (card_h - icon_size) / 2, icon_size, icon_size, dev_icon_path);
             }
         } else {
             if (resolve_button_icon(NULL, label, dev_icon_path, sizeof(dev_icon_path))) {
-                has_icon = blit_png_file(14, y + (card_h - icon_size) / 2, icon_size, icon_size, dev_icon_path);
+                has_icon = blit_png_file(original ? FB_WIDTH - 48 : 14, y + (card_h - icon_size) / 2, icon_size, icon_size, dev_icon_path);
             }
         }
 
-        int text_x = has_icon ? 14 + icon_size + 6 : 16;
+        int text_x = original ? (g_browse_dev < 0 && has_icon ? 70 : 10) : has_icon ? 14 + icon_size + 6 : 16;
         char fit[RF_NAME_SIZE];
-        fb_fit_text_aa(fit, sizeof(fit), label, &g_font_main, FB_WIDTH - 30 - text_x);
-        fb_draw_text_aa(text_x, y + 9, fit, original || is_sel ? RGB_WHITE : RGB_CYAN, &g_font_main);
+        int right = original && g_browse_dev >= 0 && has_icon ? 58 : 30;
+        const font_aa_t *font = original && g_browse_dev < 0 ? &g_font_title : &g_font_main;
+        fb_fit_text_aa(fit, sizeof(fit), label, font, FB_WIDTH - right - text_x);
+        fb_draw_text_aa(text_x, y + (original ? (card_h - font->height) / 2 : 9), fit,
+                        original || is_sel ? RGB_WHITE : RGB_CYAN, font);
         if (g_browse_dev < 0) {
-            fb_draw_text_aa(FB_WIDTH - 24, y + 8, ">", is_sel ? RGB_CYAN : RGB_TEXT_MUTED, &g_font_title);
+            if (!original || !blit_png_file(FB_WIDTH - 24, y + (card_h - 15) / 2, 10, 15,
+                    "/opt/luadraws/appscommon/asset/home/chevron.png"))
+                fb_draw_text_aa(FB_WIDTH - 24, y + (original ? (card_h - g_font_title.height) / 2 : 8),
+                                ">", is_sel ? RGB_CYAN : RGB_TEXT_MUTED, &g_font_title);
         }
     }
     fb_clip_reset();
@@ -244,10 +259,12 @@ void render_device_browser_view(void) {
 /* A thumb at the right edge of the list, sized to the share of rows on screen */
 void render_list_scrollbar(void) {
     list_geom_t g;
-    if (!list_geometry(&g) || g.count <= g.rows) return;
-    int track = g.rows * LIST_ROW_PITCH - LIST_ROW_GAP;
-    int max = (g.count - g.rows) * LIST_ROW_PITCH;
-    int thumb = track * g.rows / g.count;
+    if (!list_geometry(&g)) return;
+    int height = list_view_height(&g), pitch = list_row_pitch(&g);
+    int max = g.count * pitch - height;
+    if (max <= 0) return;
+    int track = height - (g.key <= -2 ? 0 : LIST_ROW_GAP);
+    int thumb = track * height / (g.count * pitch);
     if (thumb < 16) thumb = 16;
     int scroll = list_scroll_offset();
     if (scroll < 0) scroll = 0;

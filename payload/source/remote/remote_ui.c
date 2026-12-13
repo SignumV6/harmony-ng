@@ -101,7 +101,7 @@ void render_header(void) {
     }
 
     uint16_t gear_col = g_menu_open ? RGB_TEAL : RGB_WHITE;
-    bool footer_menu = g_current_view == VIEW_ACTIVITIES && ui_original_activity_list();
+    bool footer_menu = ui_original_footer_visible();
     if (!footer_menu) {
         if (g_menu_open) fb_fill_rect(2, 3, HDR_GEAR_W - 4, 28, RGB_CARD_SEL);
         const char *menu_icon = original
@@ -351,6 +351,7 @@ void render_frame(void) {
             default: break;
         }
 
+        if (ui_original_footer_visible()) render_original_footer();
         if (ui_help_active()) render_help();
         if (g_menu_open) render_menu();
         else if (g_key_hint_pending && is_remote_paired()) render_key_hint();

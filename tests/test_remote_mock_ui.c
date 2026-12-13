@@ -146,7 +146,13 @@ int main(void) {
         assert(!g_menu_open && !g_is_switching_activity);
         tap(30, ORIGINAL_FOOTER_Y + 10);
         assert(g_current_view == VIEW_DEVICE_BROWSER);
-        g_current_view = VIEW_ACTIVITIES;
+        list_geom_t original_dev;
+        assert(list_geometry(&original_dev));
+        assert(list_row_pitch(&original_dev) == ORIGINAL_DEVICE_ROW_H);
+        assert(list_view_height(&original_dev) == ORIGINAL_FOOTER_Y - UI_CONTENT_Y);
+        assert(list_row_at(ORIGINAL_FOOTER_Y) == -1);
+        tap(30, ORIGINAL_FOOTER_Y + 10);
+        assert(g_current_view == VIEW_ACTIVITIES);
         list_scroll_to(0);
         g_home_layout = HOME_LAYOUT_GRID;
         assert(activity_page_size() == ACT_GRID_COLS * ACT_GRID_ROWS);

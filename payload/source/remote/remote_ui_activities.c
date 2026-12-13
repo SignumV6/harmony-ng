@@ -232,7 +232,7 @@ static void draw_centered_text(int x, int w, int y, const char *text, uint16_t c
 /* Stock-inspired flat rows. Keep existing action semantics, including confirmation.
    Use the stock asset tree on the remote, never bundled proprietary images. */
 static void render_original_activity_row(int idx, int y, int h, bool selected, bool active, bool pending) {
-    if (pending || (selected && g_physical_nav_enabled))
+    if (pending || (selected && (g_physical_nav_enabled || !g_touch_enabled)))
         fb_fill_rect(0, y, FB_WIDTH, h, pending ? g_theme.pal.warning_bg : RGB_CARD_SEL);
 
     bool icon = g_activities[idx].icon_path[0] &&
@@ -349,16 +349,27 @@ static void render_page_dots(int page, int pages) {
     }
 }
 
-void render_original_home_footer(void) {
-    /* Only show actions implemented by Harmony-NG. The stock gesture button
-       is deliberately absent until gesture mappings are supported. */
-    if (!blit_png_file(0, ORIGINAL_FOOTER_Y, FB_WIDTH, 45,
-                        "/opt/luadraws/appscommon/asset/footer/toolbarBG.png"))
-        fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, 45, RGB_HEADER);
+bool ui_original_footer_visible(void) {
+    return ui_logitech_original() &&
+           ((g_current_view == VIEW_ACTIVITIES && ui_original_activity_list()) ||
+             g_current_view == VIEW_DEVICE_BROWSER ||
+            (g_current_view == VIEW_DEVICES && get_active_dev_cmd_count() > 0));
+}
+
+void render_original_footer(void) {
+    fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, 45, RGB_HEADER);
     fb_fill_rect(0, ORIGINAL_FOOTER_Y, FB_WIDTH, 1, RGB_DIVIDER);
-    if (!blit_png_file(27, ORIGINAL_FOOTER_Y + 8, 26, 26,
-                        "/opt/luadraws/appscommon/asset/footer/flip.png"))
-        fb_draw_text_aa(8, ORIGINAL_FOOTER_Y + 12, tr(STR_TAB_DEV), RGB_WHITE, &g_font_main);
+    bool home = g_current_view == VIEW_ACTIVITIES;
+    const char *left = home ? "/opt/luadraws/appscommon/asset/footer/flip.png"
+                            : "/opt/luadraws/appscommon/asset/footer/back.png";
+    if (!blit_png_file(27, ORIGINAL_FOOTER_Y + 8, 26, 26, left)) {
+        const char *label = home ? tr(STR_TAB_DEV) : "<";
+        fb_draw_text_aa(12, ORIGINAL_FOOTER_Y + 12, label, RGB_WHITE, &g_font_main);
+    }
+    if (g_current_view == VIEW_DEVICES &&
+        !blit_png_file(FB_WIDTH / 2 - 13, ORIGINAL_FOOTER_Y + 8, 26, 26,
+                        "/opt/luadraws/appscommon/asset/footer/devices.png"))
+        fb_draw_text_aa(FB_WIDTH / 2 - 13, ORIGINAL_FOOTER_Y + 12, tr(STR_TAB_DEV), RGB_WHITE, &g_font_main);
     if (!blit_png_file(FB_WIDTH - 53, ORIGINAL_FOOTER_Y + 10, 26, 24,
                         "/opt/luadraws/appscommon/asset/footer/menu.png"))
         fb_draw_cog(FB_WIDTH - 40, ORIGINAL_FOOTER_Y + 22, RGB_WHITE);
@@ -385,13 +396,11 @@ void render_activities_screen(void) {
     if (total <= 0) {
         fb_draw_text_aa(8, UI_CONTENT_Y + 20, tr(STR_NO_ACTIVITIES), RGB_WHITE, &g_font_title);
         fb_draw_text_aa(8, UI_CONTENT_Y + 45, tr(STR_SYNCING_WITH_HUB), RGB_CYAN, &g_font_main);
-        if (ui_original_activity_list()) render_original_home_footer();
         return;
     }
 
     if (ui_original_activity_list()) {
         render_original_activity_list();
-        render_original_home_footer();
         return;
     }
 

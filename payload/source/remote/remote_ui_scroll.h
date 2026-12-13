@@ -48,6 +48,8 @@ typedef struct { int key, y, rows, count, sel; } list_geom_t;
 
 /* Returns false when the screen shows no scrolling list */
 bool list_geometry(list_geom_t *g);
+int list_row_pitch(const list_geom_t *g);
+int list_view_height(const list_geom_t *g);
 void list_scroll_touch_down(int x, int y, uint64_t ms);
 bool list_scroll_touch_move(int x, int y, uint64_t ms);
 /* Returns whether the touch was a drag, or stopped a fling: a tap handler should ignore it */

@@ -53,7 +53,7 @@ static void menu_activate(int idx) {
 }
 
 static void menu_origin(int n, int *x, int *y) {
-    bool footer = g_current_view == VIEW_ACTIVITIES && ui_original_activity_list();
+    bool footer = ui_original_footer_visible();
     *x = footer ? FB_WIDTH - MENU_W - 4 : MENU_X;
     *y = footer ? ORIGINAL_FOOTER_Y - (n * MENU_ROW_H + 4) : MENU_Y;
 }

@@ -264,7 +264,7 @@ void handle_screen_touch_tap(int x, int y) {
         pthread_mutex_lock(&g_render_mutex); /* measures text with the theme fonts, which a theme change frees */
         header_layout(&l);
         pthread_mutex_unlock(&g_render_mutex);
-        if (x < HDR_GEAR_W && !(g_current_view == VIEW_ACTIVITIES && ui_original_activity_list())) {
+        if (x < HDR_GEAR_W && !ui_original_footer_visible()) {
             ui_menu_open();
             render_screen();
         } else if (x >= l.link_x - 4 && x < l.link_x + l.link_w + 4) {
@@ -290,6 +290,7 @@ void handle_screen_touch_tap(int x, int y) {
         if (dy < 0) {
             printf("[*] Swipe Up (dy=%d) -> next page\n", dy);
             if (g_current_view == VIEW_ACTIVITIES) {
+                if (ui_original_activity_list()) return;
                 int page_size = activity_page_size();
                 int cur_page = g_selected_activity / page_size;
                 if ((cur_page + 1) * page_size < activity_list_count()) g_selected_activity = (cur_page + 1) * page_size;
@@ -307,6 +308,7 @@ void handle_screen_touch_tap(int x, int y) {
         } else {
             printf("[*] Swipe Down (dy=%d) -> prev page\n", dy);
             if (g_current_view == VIEW_ACTIVITIES) {
+                if (ui_original_activity_list()) return;
                 int page_size = activity_page_size();
                 int cur_page = g_selected_activity / page_size;
                 if (cur_page > 0) g_selected_activity = (cur_page - 1) * page_size;
@@ -350,19 +352,25 @@ void handle_screen_touch_tap(int x, int y) {
 
     if (!is_tap) return;
 
-    if (g_current_view == VIEW_ACTIVITIES) {
-        if (ui_original_activity_list() && y >= ORIGINAL_FOOTER_Y) {
-            if (x >= 0 && x < FB_WIDTH / 3) {
-                remote_haptic_tap();
-                open_device_browser();
-                render_screen();
-            } else if (x >= 2 * FB_WIDTH / 3 && x < FB_WIDTH) {
-                remote_haptic_tap();
-                ui_menu_open();
-                render_screen();
-            }
-            return;
+    if (ui_original_footer_visible() && y >= ORIGINAL_FOOTER_Y) {
+        if (x >= 0 && x < FB_WIDTH / 3) {
+            remote_haptic_tap();
+            if (g_current_view == VIEW_ACTIVITIES) open_device_browser();
+            else ui_go_back();
+            render_screen();
+        } else if (x >= 2 * FB_WIDTH / 3 && x < FB_WIDTH) {
+            remote_haptic_tap();
+            ui_menu_open();
+            render_screen();
+        } else if (x >= FB_WIDTH / 3 && x < 2 * FB_WIDTH / 3 && g_current_view == VIEW_DEVICES) {
+            remote_haptic_tap();
+            open_device_browser();
+            render_screen();
         }
+        return;
+    }
+
+    if (g_current_view == VIEW_ACTIVITIES) {
         /* On the running activity's carousel card, a device row opens that device's commands */
         int dev = home_card_device_at(y);
         if (dev >= 0) {
